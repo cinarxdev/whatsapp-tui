@@ -2,6 +2,14 @@ package i18n
 
 func init() {
 	Add(map[string][2]string{
+		"ui.split":             {"Yan yana aç", "Open in split view"},
+		"ui.splitChat":         {"%s ile yan yana aç", "Open %s in split view"},
+		"ui.splitNarrow":       {"Yan yana açmak için yer yok", "Too narrow for another pane"},
+		"ui.splitReplace":      {"Etkin bölmedeki sohbet değişti", "Replaced chat in active pane"},
+		"ui.toggleList":        {"Sohbet listesini göster veya gizle", "Show or hide the chat list"},
+		"ui.closePane":         {"Etkin bölmeyi kapat", "Close the active pane"},
+		"ui.focusPane":         {"Bölmeler arasında geçiş yap", "Switch panes"},
+		"ui.jumpPane":          {"Bölme seç", "Jump to a pane"},
 		"ui.pin":               {"Sabitle", "Pin"},
 		"ui.mute":              {"Sessize al", "Mute"},
 		"ui.archive":           {"Arşivle", "Archive"},

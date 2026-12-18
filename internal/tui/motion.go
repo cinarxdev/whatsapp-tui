@@ -44,13 +44,20 @@ func (m *Model) duration(ms int) time.Duration {
 		return d
 	}
 }
+func (m *Model) effectMap(kind string) map[effect]transition {
+	switch kind {
+	case "marker", "toastIn", "toastOut", "bar", "tabs", "row", "badge", "preview", "tab", "moreTabs":
+		return m.globalEffects
+	}
+	return m.effects
+}
 func (m *Model) startEffect(kind, id string, ms int) {
 	if m.enabled(kind) {
-		m.effects[effect{kind, id}] = transition{m.clock(), m.duration(ms)}
+		m.effectMap(kind)[effect{kind, id}] = transition{m.clock(), m.duration(ms)}
 	}
 }
 func (m *Model) progress(kind, id string) float64 {
-	e, ok := m.effects[effect{kind, id}]
+	e, ok := m.effectMap(kind)[effect{kind, id}]
 	if !ok || !m.enabled(kind) {
 		return 1
 	}
@@ -58,9 +65,15 @@ func (m *Model) progress(kind, id string) float64 {
 	return p * (2 - p)
 }
 func (m *Model) pruneEffects() {
-	for k, e := range m.effects {
+	m.prune(m.effects)
+	if m.isActive() {
+		m.prune(m.globalEffects)
+	}
+}
+func (m *Model) prune(effects map[effect]transition) {
+	for k, e := range effects {
 		if !m.enabled(k.kind) || m.now.Sub(e.start) >= e.duration || k.kind == "panel" && m.popup.kind == "" {
-			delete(m.effects, k)
+			delete(effects, k)
 			switch k.kind {
 			case "close":
 				m.closing = panel{}

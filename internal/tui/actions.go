@@ -25,21 +25,37 @@ func (m *Model) operation(fail string, fn work) {
 		}
 	})
 }
-func (m *Model) chatActions() []action {
+func chatActions(c wacli.Chat) []action {
 	a := []action{{"pin", i18n.T("ui.pin")}, {"mute", i18n.T("ui.mute")}, {"archive", i18n.T("ui.archive")}, {"unread", i18n.T("ui.markUnread")}, {"info", i18n.T("ui.info")}, {"history", i18n.T("ui.fetchHistory")}}
-	if m.chat.Pinned {
+	if c.Pinned {
 		a[0].label = i18n.T("ui.unpin")
 	}
-	if m.chat.Muted {
+	if c.Muted {
 		a[1].label = i18n.T("ui.unmute")
 	}
-	if m.chat.Archived {
+	if c.Archived {
 		a[2].label = i18n.T("ui.unarchive")
 	}
-	return a
+	return append(a, action{"split", i18n.T("ui.split")})
 }
 
 var chatKeys = map[string]string{"alt+s": "pin", "alt+m": "mute", "alt+a": "archive", "alt+u": "unread", "alt+b": "info", "alt+g": "history"}
+
+func (m *Model) listAction(c wacli.Chat, key string) {
+	if key == "split" {
+		m.split(c)
+		return
+	}
+	if c.JID != m.chat.JID {
+		if i := m.paneIndex(c.JID); i >= 0 {
+			m.focusPane(i)
+		} else {
+			m.setFocus(list)
+			m.preview(c)
+		}
+	}
+	m.chatAction(key)
+}
 
 func (m *Model) chatAction(key string) {
 	c := m.chat
@@ -76,6 +92,7 @@ func (m *Model) backfill(c wacli.Chat) {
 	if m.backfilling {
 		return
 	}
+	owner := m.pane
 	m.backfilling = true
 	m.startEffect("status", "", 140)
 	b := m.b
@@ -96,7 +113,9 @@ func (m *Model) backfill(c wacli.Chat) {
 			after, lastErr = count()
 		}
 		return func(m *Model) {
-			m.backfilling = false
+			if owner.chat.JID == c.JID {
+				owner.backfilling = false
+			}
 			if m.issue(err, i18n.T("ui.historyFailed")) {
 				return
 			}
@@ -109,9 +128,7 @@ func (m *Model) backfill(c wacli.Chat) {
 			default:
 				m.notify(plural("ui.older", n), false)
 			}
-			if m.chat.JID == c.JID {
-				m.limit += max(50, n)
-			}
+			m.inChat(c.JID, func() { m.limit += max(50, n) })
 			m.refresh()
 		}
 	}))
@@ -178,7 +195,7 @@ func (m *Model) primary(v wacli.Message) {
 				return func(m *Model) { m.issue(err, i18n.T("ui.linkFailed")) }
 			})
 		} else {
-			m.menu(false, -1, -1)
+			m.menu(wacli.Chat{}, -1, -1)
 		}
 	}
 }

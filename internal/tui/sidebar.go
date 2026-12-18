@@ -89,8 +89,17 @@ func (s *screen) tabLabel(x, y, w int, label string, n int, fg, bg string, t the
 	return x - start
 }
 
+func (m *Model) listChat() wacli.Chat {
+	if m.focus == list && m.listChoice != "" {
+		if i := m.paneIndex(m.listChoice); i >= 0 {
+			return m.panes[i].chat
+		}
+	}
+	return m.chat
+}
 func (m *Model) chatIndex() int {
-	return slices.IndexFunc(m.filtered, func(c wacli.Chat) bool { return c.JID == m.chat.JID })
+	id := m.listChat().JID
+	return slices.IndexFunc(m.filtered, func(c wacli.Chat) bool { return c.JID == id })
 }
 func (m *Model) filter(reset bool) {
 	m.filtered = m.filtered[:0]
@@ -107,12 +116,12 @@ func (m *Model) filter(reset bool) {
 		m.first = 0
 		m.setFocus(list)
 	}
-	if reset || m.chatIndex() < 0 && !(m.tab == unreadTab && m.opened) {
+	if reset || m.chatIndex() < 0 && (m.chat.JID == "" || len(m.panes) == 1 && !(m.tab == unreadTab && m.opened)) {
 		c := wacli.Chat{}
 		if len(m.filtered) > 0 {
 			c = m.filtered[0]
 		}
-		m.choose(c, false)
+		m.preview(c)
 	}
 	m.first = clamp(m.first, len(m.filtered)-m.capacity())
 }
@@ -127,7 +136,7 @@ func (m *Model) moveChat(n int) {
 	if len(m.filtered) == 0 {
 		return
 	}
-	m.choose(m.filtered[clamp(m.chatIndex()+n, len(m.filtered)-1)], false)
+	m.preview(m.filtered[clamp(m.chatIndex()+n, len(m.filtered)-1)])
 	m.keepChatVisible()
 }
 func (s *screen) underline(x, y, w int) {
@@ -147,6 +156,12 @@ func (m *Model) sidebar() {
 	now := m.now
 	s.fill(l.side, t.side)
 	x, y := 2, 0
+	buttonY := 1
+	if l.step == 3 {
+		buttonY = 0
+	}
+	m.button(0, buttonY, "≡", t.muted, t.side, "toggleList")
+	s.mark(rect{0, 0, 2, 2}, "toggleList", "", 0)
 	if l.step == 3 {
 		y = 1
 	}
@@ -233,7 +248,7 @@ func (m *Model) sidebar() {
 		y = l.listY + (i-m.first)*l.step
 
 		bg := t.side
-		active := c.JID == m.chat.JID
+		active := c.JID == m.listChat().JID
 		if active {
 			bg = blend(t.side, t.field, barProgress)
 			if barProgress == 1 {
@@ -314,7 +329,7 @@ func (m *Model) sidebar() {
 	if h >= 30 {
 		y--
 	}
-	if l.chat.w == 0 && m.notice() != "" {
+	if (l.chat.w == 0 || m.listOverlay) && m.notice() != "" {
 		s.put(1, y, cut(m.notice(), w-2), m.noticeColor(t.side), t.side, false)
 	} else if hint := m.updateHint(); hint != "" {
 		m.button(2, y, cut(hint, w-4), t.amber, t.side, "settings")

@@ -18,7 +18,7 @@ func (m *Model) search(jid, q string) {
 		return
 	}
 	b := m.b
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		rows, err := b.SearchMessages(ctx, q, jid, 100)
 		return func(m *Model) {
 			if m.popup.kind != "search" || m.popup.query != q || m.popup.scope != jid {
@@ -26,7 +26,7 @@ func (m *Model) search(jid, q string) {
 			}
 			m.results(rows, err)
 		}
-	})
+	}))
 }
 func (m *Model) starred() {
 	m.starredIn("")
@@ -34,19 +34,19 @@ func (m *Model) starred() {
 func (m *Model) starredIn(jid string) {
 	m.show(panel{kind: "stars", scope: jid, title: i18n.T("ui.starred")})
 	b := m.b
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		rows, err := b.ListStarred(ctx, jid, 100)
 		return func(m *Model) {
 			if m.popup.kind == "stars" && m.popup.scope == jid {
 				m.results(rows, err)
 			}
 		}
-	})
+	}))
 }
 func (m *Model) mediaResults(jid string, offset int) {
 	m.show(panel{kind: "shared", scope: jid, title: i18n.T("profile.media")})
 	b := m.b
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		const size = 100
 		rows, err := b.ListMedia(ctx, jid, size+1, offset)
 		return func(m *Model) {
@@ -65,7 +65,7 @@ func (m *Model) mediaResults(jid string, offset int) {
 				m.popup.items = append(m.popup.items, item{label: i18n.T("profile.older"), run: func(m *Model) { m.mediaResults(jid, offset+size) }})
 			}
 		}
-	})
+	}))
 }
 func (m *Model) results(rows []wacli.Message, err error) {
 	if m.issue(err, i18n.T("ui.messagesFailed")) {
@@ -111,7 +111,7 @@ func (m *Model) openChat(fallback wacli.Chat) {
 func (m *Model) calls() {
 	m.show(panel{kind: "calls", title: i18n.T("ui.calls")})
 	b := m.b
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		rows, err := b.ListCalls(ctx, 100)
 		return func(m *Model) {
 			if m.popup.kind != "calls" {
@@ -139,5 +139,5 @@ func (m *Model) calls() {
 				m.popup.items = []item{{label: i18n.T("ui.noCalls")}}
 			}
 		}
-	})
+	}))
 }

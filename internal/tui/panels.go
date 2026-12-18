@@ -226,7 +226,7 @@ func (m *Model) reactionRow(options []item) {
 	w := 32
 	x, y := (m.w-w)/2, m.h/2
 	for _, h := range s.hits {
-		if h.action == "message" && h.id == m.selected {
+		if h.action == "message" && h.id == m.selected && m.l.chat.contains(h.x, h.y) {
 			x = clamp(h.x, m.w-w)
 			y = h.y - 3
 			if y < 0 {

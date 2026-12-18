@@ -27,78 +27,70 @@ type status struct {
 }
 type flight struct{ busy, again bool }
 type Model struct {
-	pictureSink         func([]Picture, []int)
-	placements          map[rect]Picture
-	nextPicture         uint64
-	lastLines           []string
-	b                   wacli.Backend
-	ctx                 context.Context
-	cancel              context.CancelFunc
-	s                   settings.Settings
-	t                   theme
-	w, h                int
-	l                   layout
-	canvas              *screen
-	frame               string
-	hover               target
-	lastClick           hit
-	clickTime           time.Time
-	now                 time.Time
-	clock               func() time.Time
-	effects             map[effect]transition
-	closing             panel
-	closeOpacity        float64
-	clearing            string
-	previousTab         int
-	previousRow         int
-	unchanged           bool
-	stored              []wacli.Message
-	toast               string
-	toastErr            bool
-	toastSeq            int
-	backfilling, hinted bool
-	title               string
+	pictureSink func([]Picture, []int)
+	placements  map[rect]Picture
+	nextPicture uint64
+	lastLines   []string
+	b           wacli.Backend
+	ctx         context.Context
+	cancel      context.CancelFunc
+	s           settings.Settings
+	t           theme
+	w, h        int
 
-	ready, login, blur, opened  bool
-	chatsLoaded                 bool
-	desktop                     func(string, string) error
-	notified                    map[string]time.Time
-	syncCancel                  context.CancelFunc
-	commands                    []tea.Cmd
-	chatsFlight, messagesFlight flight
-	debounce                    bool
-	reading                     map[string]bool
-	needRead                    bool
-	presence                    map[string]status
-	info                        map[string]wacli.ChatInfo
-	typingTo                    string
-	typingAt                    time.Time
-	saving, saveAgain           bool
-	saveMu                      sync.Mutex
-	updates                     updateState
+	canvas        *screen
+	frame         string
+	hover         target
+	hoverPane     int
+	lastClick     hit
+	clickTime     time.Time
+	now           time.Time
+	clock         func() time.Time
+	globalEffects map[effect]transition
+	previousTab   int
+	previousRow   int
+	unchanged     bool
+	toast         string
+	toastErr      bool
+	toastSeq      int
+	hinted        bool
+	title         string
 
-	focus           focus
+	ready, login, blur bool
+	chatsLoaded        bool
+	desktop            func(string, string) error
+	notified           map[string]time.Time
+	syncCancel         context.CancelFunc
+	commands           []tea.Cmd
+	chatsFlight        flight
+	debounce           bool
+	reading            map[string]bool
+	presence           map[string]status
+	info               map[string]wacli.ChatInfo
+	saving, saveAgain  bool
+	saveMu             sync.Mutex
+	updates            updateState
+
+	*pane
+	panes           []*pane
+	activePane      int
+	beforePreview   *pane
+	session         paneSession
+	listChoice      string
+	listOverlay     bool
+	markerFrom      int
 	chats, filtered []wacli.Chat
-	chat            wacli.Chat
 	tab, first      int
 	query           string
 	searchFocus     bool
-	history
-	details      bool
-	detail       wacli.Detail
-	detailKey    ref
-	detailOffset int
-	draft
-	disk        *draftStore
-	drafts      map[string]draft
-	pending     map[string][]*outgoing
-	sending     map[string]bool
-	claimed     map[string]bool
-	serial      int
-	matches     completionList
-	loadingInfo map[string]bool
-	recent      []string
-	popup       panel
+	disk            *draftStore
+	drafts          map[string]draft
+	pending         map[string][]*outgoing
+	sending         map[string]bool
+	claimed         map[ref]bool
+	serial          int
+	loadingInfo     map[string]bool
+	recent          []string
 	playback
 	avatars
 	ticking      bool
@@ -114,12 +106,16 @@ func (m *Model) SetPictureSink(fn func([]Picture, []int)) { m.pictureSink = fn }
 func New(b wacli.Backend, s settings.Settings) *Model {
 	i18n.Set(s.Language)
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Model{clock: time.Now, effects: make(map[effect]transition), b: b, s: s, t: palette(s.Theme), ctx: ctx, cancel: cancel,
+	m := &Model{clock: time.Now, globalEffects: make(map[effect]transition), b: b, s: s, t: palette(s.Theme), ctx: ctx, cancel: cancel,
 		presence: make(map[string]status), info: make(map[string]wacli.ChatInfo), reading: make(map[string]bool),
-		pending: make(map[string][]*outgoing), sending: make(map[string]bool), claimed: make(map[string]bool), drafts: make(map[string]draft),
-		details: s.ShowDetails}
+		pending: make(map[string][]*outgoing), sending: make(map[string]bool), claimed: make(map[ref]bool), drafts: make(map[string]draft),
+		pane: newPane(s.ShowDetails)}
+	m.panes = []*pane{m.pane}
+	if s.HideChatList {
+		m.focus = box
+	}
 	m.loadingInfo = make(map[string]bool)
-	m.resetHistory()
+
 	m.desktop = media.Notify
 	m.notified = make(map[string]time.Time)
 	m.initMedia()
@@ -130,9 +126,11 @@ func (m *Model) Cleanup() {
 	m.cancel()
 	m.updates.installMu.Lock()
 	m.updates.installMu.Unlock()
-	m.closeMedia()
+	m.saveSession()
+	m.stopPlaying()
+	m.eachPane(m.closeMedia)
 	if m.disk != nil {
-		m.trackDraft()
+		m.eachPane(m.trackDraft)
 		m.disk.close()
 	}
 	if m.saving || m.popup.kind == "welcome" {
@@ -164,7 +162,7 @@ func (m *Model) after(d time.Duration, fn change) {
 }
 func (m *Model) notify(s string, bad bool) {
 	m.toast, m.toastErr = single(s), bad
-	delete(m.effects, effect{"toastOut", ""})
+	delete(m.globalEffects, effect{"toastOut", ""})
 	if m.ready {
 		m.startEffect("toastIn", "", 140)
 	}
@@ -191,6 +189,9 @@ func (m *Model) notice() string {
 	if m.backfilling {
 		return m.spinner() + " " + i18n.T("ui.historyLoading")
 	}
+	if !m.isActive() {
+		return ""
+	}
 	return m.toast
 }
 func (m *Model) issue(err error, what string) bool {
@@ -203,6 +204,7 @@ func (m *Model) issue(err error, what string) bool {
 func (m *Model) invalidate() { m.canvas = nil }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	previousPane := m.pane
 	oldFiles, oldEdit := len(m.files), m.edit.ID
 	oldText, oldCursor, oldFocus, oldChat := m.input, m.cursor, m.focus, m.chat.JID
 	previousPanel, oldTab, oldSelected := m.popup, m.tab, m.selected
@@ -221,12 +223,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = max(0, v.Width), max(0, v.Height)
 		m.lastLines = nil
 		m.placements = nil
+		m.fitPanes()
 	case tea.BlurMsg:
 		m.blur = true
-		m.endTyping()
+		m.eachPane(m.endTyping)
 	case tea.FocusMsg:
 		m.blur = false
-		m.markRead()
+		m.eachPane(m.markRead)
 	case tea.KeyMsg:
 		if v.Type == tea.KeyCtrlC {
 			return m, tea.Quit
@@ -252,20 +255,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.trackDraft()
 	}
-	if oldFiles != len(m.files) || oldEdit != m.edit.ID || m.input != oldText || m.cursor != oldCursor || oldFocus != m.focus || oldChat != m.chat.JID {
+	if previousPane != m.pane || oldFiles != len(m.files) || oldEdit != m.edit.ID || m.input != oldText || m.cursor != oldCursor || oldFocus != m.focus || oldChat != m.chat.JID {
 		m.updateCompletions()
 	}
 	if !m.unchanged && m.ready && m.w > 0 && m.h > 0 {
 		m.now = m.clock()
-		if previousPanel.kind != m.popup.kind || m.popup.kind == "info" && previousPanel.scope != m.popup.scope {
+		if previousPane == m.pane && (previousPanel.kind != m.popup.kind || m.popup.kind == "info" && previousPanel.scope != m.popup.scope) {
 			m.panelTransition(previousPanel)
 		}
 		if oldTab != m.tab {
 			m.previousTab = oldTab
 			m.startEffect("tabs", "", 180)
 		}
-		m.pruneEffects()
-		m.reflow()
+		m.eachPane(m.pruneEffects)
+		m.eachPane(m.reflow)
 		if oldChat == m.chat.JID && oldSelected != m.selected {
 			if oldSelected != "" {
 				m.startEffect("deselect", oldSelected, 150)
@@ -274,12 +277,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.startEffect("select", m.selected, 150)
 			}
 		}
-		if m.popup.kind == "info" {
-			m.prepareProfile()
-		} else {
-			m.visibleMedia()
-		}
-		m.visibleAvatars()
+		m.eachPane(func() {
+			if m.popup.kind == "info" {
+				m.prepareProfile()
+			} else {
+				m.visibleMedia()
+			}
+			m.visibleAvatars()
+		})
 		m.animate()
 	}
 	if !m.unchanged {

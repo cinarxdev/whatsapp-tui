@@ -34,7 +34,7 @@ func (m *Model) composer() {
 			line, sy := lines[i], y+i-first
 			s.put(x, sy, cut(line.text, r.w-13), t.text, t.field, false)
 			s.mark(rect{x, sy, r.w - 13, 1}, "cursor", "", i)
-			if !clearing && m.focus == box && i == at && m.popup.kind == "" && m.photo == "" {
+			if !clearing && m.isActive() && m.focus == box && i == at && m.popup.kind == "" && m.photo == "" {
 				pos := width(m.input[line.start:m.cursor])
 				cur := m.input[m.cursor:next(m.input, m.cursor)]
 				if cur == "" || cur == "\n" {
@@ -56,10 +56,10 @@ func (m *Model) composer() {
 	if m.notice() != "" {
 		color := m.noticeColor(t.base)
 		notice := m.notice()
-		if width(notice) > l.chat.w-3 && width(notice) <= m.w-24 {
+		if len(m.panes) == 1 && width(notice) > l.chat.w-3 && width(notice) <= m.w-24 {
 			x = min(x, m.w-width(notice))
 		}
-		s.put(x, l.hint, cut(notice, m.w-x), color, t.base, false)
+		s.put(x, l.hint, cut(notice, l.chat.right()-x), color, t.base, false)
 		return
 	}
 	hints := []string{i18n.T("ui.hint.select"), i18n.T("ui.hint.file"), i18n.T("ui.hint.paste"), i18n.T("ui.hint.record")}
@@ -85,7 +85,7 @@ func (m *Model) composer() {
 		hints = append([]string{hint}, hints...)
 	}
 	for _, h := range hints {
-		if x+width(h) >= m.w {
+		if x+width(h) >= l.chat.right() {
 			break
 		}
 		fg := t.dim

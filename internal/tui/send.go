@@ -45,10 +45,10 @@ func (m *Model) settle() {
 			continue
 		}
 		for _, v := range m.stored {
-			if !m.claimed[v.ID] && o.matches(v) {
+			if !m.claimed[m.keyOf(v)] && o.matches(v) {
 				o.match = v.ID
 				m.transferSend(o.msg.ID, o.msg.Tick, v)
-				m.claimed[v.ID] = true
+				m.claimed[m.keyOf(v)] = true
 				if m.selected == o.msg.ID {
 					m.selected = v.ID
 				}
@@ -65,7 +65,8 @@ func (m *Model) enqueue(to string, v wacli.Message, send work) {
 	v.ID = fmt.Sprintf("local:%d", m.serial)
 	o := &outgoing{msg: v, send: send}
 	m.pending[to] = append(m.pending[to], o)
-	if m.chat.JID == to {
+	local := m.chat.JID == to
+	m.inChat(to, func() {
 		if m.loaded {
 			o.known = make(map[string]bool)
 			for _, s := range m.stored {
@@ -74,14 +75,14 @@ func (m *Model) enqueue(to string, v wacli.Message, send work) {
 		}
 		delete(m.effects, effect{"scroll", ""})
 		m.startEffect("send", v.ID, 240)
-		if m.input != "" && m.enabled("composer") {
+		if local && m.input != "" && m.enabled("composer") {
 			lines := m.inputLines()
 			m.clearing = lines[m.cursorLine(lines)].text
 			m.startEffect("composer", "", 130)
 		}
 		m.follow = true
 		m.combine()
-	}
+	})
 	m.sendNext(to)
 }
 func (m *Model) sendNext(to string) {
@@ -100,7 +101,7 @@ func (m *Model) sendNext(to string) {
 				delete(m.sending, to)
 				if m.issue(err, i18n.T("ui.sendFailed")) {
 					o.msg.Tick = wacli.TickFailed
-					delete(m.claimed, o.match)
+					delete(m.claimed, ref{to, o.match})
 					o.match = ""
 				} else {
 					items := m.pending[to]
@@ -111,19 +112,19 @@ func (m *Model) sendNext(to string) {
 						}
 					}
 					m.loadChats()
-					if m.chat.JID == to {
+					m.inChat(to, func() {
 						o.msg.Tick = wacli.TickSent
 						if o.match == "" {
 							m.startEffect("tick", o.msg.ID, 300)
 						}
 						m.justSent = append(m.justSent, o)
 						m.loadMessages()
-					}
+					})
 				}
-				if m.chat.JID == to {
+				m.inChat(to, func() {
 					delete(m.cache, o.msg.ID)
 					m.combine()
-				}
+				})
 				m.sendNext(to)
 			}
 		}))
@@ -243,7 +244,7 @@ func (m *Model) pick(clipboard bool) {
 	if clipboard {
 		fn = media.ClipboardFiles
 	}
-	m.queue(m.task(5*time.Minute, func(ctx context.Context) change {
+	m.queue(m.task(5*time.Minute, m.paneJob(func(ctx context.Context) change {
 		paths, err := fn(ctx)
 		return func(m *Model) {
 			if m.issue(err, i18n.T("ui.pickFailed")) {
@@ -261,7 +262,7 @@ func (m *Model) pick(clipboard bool) {
 			}
 			m.addFiles(paths)
 		}
-	}))
+	})))
 }
 
 type slashCommand struct{ tr, en, key string }

@@ -103,7 +103,7 @@ func (d *draftStore) flush() {
 	d.timer = nil
 	d.mu.Unlock()
 	time.Sleep(time.Until(d.lastWrite.Add(time.Second)))
-	if d.write(values) {
+	if writeJSON(d.path, values) {
 		d.lastWrite = time.Now()
 	} else {
 		d.mu.Lock()
@@ -112,12 +112,12 @@ func (d *draftStore) flush() {
 	}
 }
 
-func (d *draftStore) write(values map[string]savedDraft) bool {
+func writeJSON(path string, values any) bool {
 	data, err := json.Marshal(values)
-	if err != nil || os.MkdirAll(filepath.Dir(d.path), 0700) != nil {
+	if err != nil || os.MkdirAll(filepath.Dir(path), 0700) != nil {
 		return false
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(d.path), ".drafts-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".watui-*")
 	if err != nil {
 		return false
 	}
@@ -126,7 +126,7 @@ func (d *draftStore) write(values map[string]savedDraft) bool {
 	if tmp.Close() != nil || err != nil {
 		return false
 	}
-	return os.Rename(tmp.Name(), d.path) == nil
+	return os.Rename(tmp.Name(), path) == nil
 }
 
 func (d *draftStore) close() {
@@ -140,8 +140,8 @@ func (d *draftStore) close() {
 
 func (m *Model) previewDraft(id string) string {
 	v := m.drafts[id]
-	if id == m.chat.JID {
-		v = m.draft
+	if i := m.paneIndex(id); i >= 0 {
+		v = m.panes[i].draft
 	}
 	if v.beforeEdit != nil {
 		v = *v.beforeEdit

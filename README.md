@@ -32,6 +32,7 @@ This is a personal project. It is not made by, affiliated with or endorsed by Wh
 ## Features
 
 **Chats**
+- Split view: talk in two or three chats side by side; hide the chat list with Ctrl+B
 - Chat list with unread counts on every tab (All, Unread, Contacts, Groups, Channels, Archived; the ones that don't fit go under More), pinned and muted chats, drafts
 - Profile pictures in the list, the chat header and next to group messages. Terminals that support Sixel (Windows Terminal 1.22+, WezTerm, foot, iTerm2) show real pictures; others get a block-character version
 - Profile pages: common groups, shared media, starred messages, calls, status and details
@@ -137,6 +138,11 @@ Click a chat, type, press Enter. Right-click a message for everything you can do
 | Key | Action |
 |---|---|
 | `Ctrl+K` | Find a chat or command |
+| `\|` | Open the selected chat in split view |
+| `Alt+←` / `Alt+→` | Focus the previous or next pane |
+| `Alt+1` / `Alt+2` / `Alt+3` | Jump to a pane |
+| `Ctrl+W` | Close the active pane |
+| `Ctrl+B` | Show or hide the chat list |
 | `↑` in an empty message box | Select messages |
 | `Enter` | Send; on a selected message: play, open, download |
 | `i` | Who reacted and who read |

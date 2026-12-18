@@ -109,7 +109,7 @@ func (m *Model) updateDetail() {
 		return
 	}
 	b := m.b
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		d, err := b.MessageDetail(ctx, id.chat, id.id)
 		return func(m *Model) {
 			if m.detailKey != id || m.issue(err, i18n.T("ui.detailFailed")) {
@@ -121,7 +121,7 @@ func (m *Model) updateDetail() {
 			d.MsgID = id.id
 			m.detail = d
 		}
-	})
+	}))
 }
 func receipts(items []wacli.Receipt, dm bool) string {
 	var names []string
@@ -141,7 +141,7 @@ func receipts(items []wacli.Receipt, dm bool) string {
 }
 func (m *Model) detailLines() []string {
 	d, v := m.detail, m.current()
-	w := max(1, m.w-m.sidebarWidth()-4)
+	w := max(1, m.paneWidth()-4)
 	var lines, rx []string
 	add := func(s string) { lines = append(lines, wrap(s, w)...) }
 	field := func(label, value string) {

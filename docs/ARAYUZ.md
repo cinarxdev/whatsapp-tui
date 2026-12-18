@@ -38,6 +38,14 @@ F1 yardımında Gezinme, Mesajlar, Gönderme, Medya ve Sohbetler bölümleri bul
 - En altta tek satır, bağlama göre en çok 5 kısayol (ayar: ShowHints). Kısa bildirim (toast) bu satırda, 3 sn sonra kaybolur, hata 6 sn.
 - Yukarı kaydırılmışken yeni mesaj gelirse sohbet yerinden oynamaz; altta tıklanır "↓ 3 yeni mesaj" çıkar.
 
+## Yan yana sohbetler
+
+Listede bir sohbete sağ tıklayıp **Yan yana aç** seçeneğini seçin veya seçili satırda `|` tuşuna basın. Ctrl+K ile de sohbetin adını arayıp yan yana açabilirsiniz. Yeni sohbet sağa eklenir. Zaten açıksa o bölmeye geçilir. Üç bölme doluysa yeni sohbet etkin bölmenin yerini alır.
+
+Bölmeye tıklayarak, Alt+← / Alt+→ veya Alt+1 / Alt+2 / Alt+3 ile geçiş yapın. Her sohbetin taslağı, seçili mesajı ve kaydırma konumu korunur. Ctrl+W veya başlıktaki × etkin bölmeyi kapatır. Son sohbet açık kalır.
+
+Ctrl+B veya sol üstteki ≡ sohbet listesini gizler ya da gösterir. Bu tercih kaydedilir. Yer daralınca liste kendiliğinden gizlenir. Her bölme için en az 38 sütun gerekir. Pencere küçülürse etkin sohbet açık kalır. Çıkışta yan yana açık sohbetler ve etkin bölme bu hesap için kaydedilir. Yeniden açılış ve oklarla önizleme görüldü bilgisi göndermez.
+
 ## Sekmeler, profiller ve hareket
 - Sekme adının yanında okunmamış mesaj toplamı görünür. Sayısız okunmamış sohbet bir mesaj sayılır. Tümü arşivi dışarıda bırakır. Diğer, menüye taşınan sekmelerin toplamını gösterir. Sıfır olan sayılar gizlenir.
 - Listede ve üç satırlık başlıkta avatar 4×2 hücre kaplar. Grup sohbetinde her gönderici dizisinin ilk gelen baloncuğunda avatar bulunur. Ardışık baloncuklar aynı hizada kalır. Fotoğraf gelene kadar veya yoksa renkli kutuda baş harfler görünür.

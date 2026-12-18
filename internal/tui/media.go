@@ -41,10 +41,7 @@ type playback struct {
 	active, starting ref
 	player           *media.Player
 	video            *media.Video
-	photo            string
-	rec              *media.Recorder
-	recCancel        context.CancelFunc
-	recSeq, playSeq  int
+	playSeq          int
 }
 
 func (m *Model) initMedia() {
@@ -89,14 +86,10 @@ func (m *Model) renderFrame(k frameKey) {
 			delete(m.rendering, k)
 			if len(m.frames) > 128 {
 				clear(m.frames)
-				clear(m.cache)
+				m.eachPane(func() { clear(m.cache) })
 			}
 			m.frames[k] = f
-			for _, v := range m.messages {
-				if visual(v.MediaType) && m.path(v) == k.path {
-					delete(m.cache, v.ID)
-				}
-			}
+			m.invalidatePath(k.path)
 			if err != nil && m.photo != "" {
 				m.issue(err, i18n.T("ui.renderFailed"))
 			}
@@ -141,11 +134,7 @@ func (m *Model) visibleMedia() {
 				return func(m *Model) {
 					delete(m.probing, path)
 					m.audio[path] = info
-					for _, msg := range m.messages {
-						if m.path(msg) == path {
-							delete(m.cache, msg.ID)
-						}
-					}
+					m.invalidatePath(path)
 				}
 			})
 		}
@@ -197,20 +186,21 @@ func (m *Model) pumpDownloads() {
 			if !d.failed {
 				d.path = path
 			}
-			if m.chat.JID != k.chat {
+			if !m.inChat(k.chat, func() {
+				delete(m.cache, v.ID)
+				if d.failed {
+					if d.action != "" {
+						m.issue(err, i18n.T("ui.downloadFailed"))
+					}
+					return
+				}
+				m.use(v, path, d.action, d.fraction)
+			}) {
 				if !d.failed && d.action == "save" {
 					m.use(v, path, d.action, d.fraction)
 				}
 				return
 			}
-			delete(m.cache, v.ID)
-			if d.failed {
-				if d.action != "" {
-					m.issue(err, i18n.T("ui.downloadFailed"))
-				}
-				return
-			}
-			m.use(v, path, d.action, d.fraction)
 		}
 	}))
 }
@@ -291,13 +281,15 @@ func (m *Model) spinner() string {
 func (m *Model) animate() {
 	interval := 100 * time.Millisecond
 	switch {
-	case len(m.effects) > 0:
+	case len(m.globalEffects) > 0 || m.anyPane(func() bool { return len(m.effects) > 0 }):
 		interval = time.Second / 30
 	case m.video != nil && m.state().Playing:
 		interval = time.Second / 15
-	case m.looping():
+	case m.anyPane(m.looping):
 		interval = 75 * time.Millisecond
-	case m.recording() || m.enabled("spinner") && (m.backfilling || m.inFlight > 0 || m.starting.id != ""):
+	case m.anyPane(func() bool {
+		return m.recording() || m.enabled("spinner") && (m.backfilling || m.inFlight > 0 || m.starting.id != "")
+	}):
 	case m.active.id != "" && (m.state().Playing || m.state().Finished):
 	default:
 		m.ticking = false
@@ -319,22 +311,37 @@ func (m *Model) animate() {
 			m.ticking = false
 			m.spin++
 			if m.active.id != "" && m.state().Finished {
-				i := m.index(m.active.id)
-				auto := m.player != nil && m.s.AutoVoice
-				m.stopPlaying()
-				if auto && i >= 0 {
-					for j := i + 1; j < len(m.messages); j++ {
-						v := m.messages[j]
-						if v.MediaType == "audio" && !v.Revoked {
-							if m.focus == selection && m.selected == m.messages[i].ID {
-								m.selectID(v.ID, 1)
-							}
-							m.download(v, "play", -1)
-							break
-						}
-					}
-				}
+				m.inChat(m.active.chat, m.finishPlayback)
 			}
 		})
 	}))
+}
+
+func (m *Model) invalidatePath(path string) {
+	m.eachPane(func() {
+		for _, msg := range m.messages {
+			if m.path(msg) == path {
+				delete(m.cache, msg.ID)
+			}
+		}
+	})
+}
+
+func (m *Model) finishPlayback() {
+	i := m.index(m.active.id)
+	auto := m.player != nil && m.s.AutoVoice
+	m.stopPlaying()
+	if !auto || i < 0 {
+		return
+	}
+	for _, v := range m.messages[i+1:] {
+		if v.MediaType != "audio" || v.Revoked {
+			continue
+		}
+		if m.focus == selection && m.selected == m.messages[i].ID {
+			m.selectID(v.ID, 1)
+		}
+		m.download(v, "play", -1)
+		return
+	}
 }

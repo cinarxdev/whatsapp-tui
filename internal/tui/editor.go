@@ -51,10 +51,7 @@ func splitLines(v string, w int) []inputLine {
 	return out
 }
 func (m *Model) inputLines() []inputLine {
-	w := m.w - m.sidebarWidth()
-	if w == 0 {
-		w = m.w
-	}
+	w := m.paneWidth()
 	return splitLines(m.input, max(2, w-16))
 }
 func (m *Model) cursorLine(lines []inputLine) int {

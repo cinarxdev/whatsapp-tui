@@ -45,19 +45,22 @@ func (m *Model) loadInfo(jid, kind string) {
 		info, err := localInfo(b, ctx, jid, kind)
 		return func(m *Model) {
 			delete(m.loadingInfo, jid)
-			show := m.popup.kind == "info" && m.popup.scope == jid
-			if err != nil {
-				if show {
-					m.popup.profileError = true
+			show := false
+			for _, p := range m.panes {
+				if p.popup.kind == "info" && p.popup.scope == jid {
+					show = true
+					p.popup.profileError = err != nil
 				}
+			}
+			if err != nil {
 				return
 			}
 			if !m.ready {
 				return
 			}
 			m.info[jid] = info
-			if jid == m.chat.JID && len(info.Members) > 0 {
-				m.updateCompletions()
+			if len(info.Members) > 0 {
+				m.inChat(jid, m.updateCompletions)
 			}
 			client, ok := b.(stagedProfile)
 			if !show || !ok || kind != "dm" && kind != "group" {

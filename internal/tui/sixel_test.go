@@ -14,6 +14,7 @@ import (
 	"github.com/cinarxdev/whatsapp-tui/internal/console"
 	"github.com/cinarxdev/whatsapp-tui/internal/media"
 	"github.com/cinarxdev/whatsapp-tui/internal/settings"
+	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
 
 type pictureTrace struct {
@@ -261,7 +262,7 @@ func TestSixelTransitions(t *testing.T) {
 }
 
 func TestSixelMoveOverIdenticalText(t *testing.T) {
-	m := &Model{w: 40, h: 10, t: palette("")}
+	m := &Model{pane: newPane(false), w: 40, h: 10, t: palette("")}
 	r := tracePictures(t, m)
 	for n, x := range []int{4, 18, 18, -1} {
 		m.canvas = newScreen(m.w, m.h, m.t.base)
@@ -276,4 +277,77 @@ func TestSixelMoveOverIdenticalText(t *testing.T) {
 		m.publishPictures()
 		r.flush(t, m)
 	}
+}
+
+func TestSixelSplitPanes(t *testing.T) {
+	m := splitDemo(t, "en")
+	if !media.SixelEnabled() {
+		t.Cleanup(media.DisableSixel)
+	}
+	m.s.Avatars = true
+	_, cmd := m.Update(console.Capabilities{Sixel: true})
+	execute(m, cmd)
+	r := tracePictures(t, m)
+	advance := controlledClock(m)
+	m.s.Motion = settings.MotionHigh
+	m.Update(change(nil))
+	r.flush(t, m)
+	transition := func(name string, cmd tea.Cmd, focus bool) {
+		t.Helper()
+		clear(r.counts)
+		prior := slices.Clone(r.pics)
+		r.flush(t, m)
+		var run func(tea.Cmd)
+		run = func(c tea.Cmd) {
+			if c == nil {
+				return
+			}
+			msg := c()
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				for _, job := range batch {
+					run(job)
+				}
+				return
+			}
+			_, next := m.Update(msg)
+			r.flush(t, m)
+			if m.spin > 90 {
+				t.Fatal("animation never settled")
+			}
+			advance(33)
+			r.flush(t, m)
+			run(next)
+		}
+		run(cmd)
+		if m.ticking {
+			t.Fatal(name, "idle ticker")
+		}
+		for p, n := range r.counts {
+			if n > 1 || n > 0 && (focus || slices.Contains(prior, p) || !slices.Contains(r.pics, p)) {
+				t.Fatal(name, "unexpected draw", p.X, p.Y, n)
+			}
+		}
+		if focus && !slices.Equal(prior, r.pics) {
+			t.Fatal("placements changed on focus")
+		}
+		for _, p := range m.panes {
+			if !slices.ContainsFunc(r.pics, func(pic Picture) bool { return pic.X == p.l.chat.x+2 && pic.Y == 0 }) {
+				t.Fatal(name, "missing header picture", p.chat.Name)
+			}
+		}
+	}
+	transition("open second", splitChat(m, m.filtered[1]), false)
+	third := slices.IndexFunc(m.filtered, func(c wacli.Chat) bool {
+		pic := m.pictures[pictureID{c.JID, false}]
+		return m.paneIndex(c.JID) < 0 && pic != nil && pic.frame.Sixel != ""
+	})
+	if third < 0 {
+		t.Fatal("missing demo portrait")
+	}
+	transition("open third", splitChat(m, m.filtered[third]), false)
+	transition("previous", paneAlt(m, tea.KeyLeft), true)
+	transition("jump", paneAlt(m, tea.KeyRunes, '1'), true)
+	transition("click", click(m, m.panes[2].l.box.x+3, m.l.box.y), true)
+	transition("close third", press(m, tea.KeyCtrlW), false)
+	transition("close second", press(m, tea.KeyCtrlW), false)
 }

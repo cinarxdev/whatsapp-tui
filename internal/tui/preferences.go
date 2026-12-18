@@ -31,11 +31,11 @@ func (m *Model) settingsPanel(at int) {
 		}
 		p.items = append(p.items, item{label: i18n.T(label), desc: i18n.T(desc), right: value, run: func(m *Model) {
 			if setting == &m.s.TypingStatus && m.s.TypingStatus {
-				m.endTyping()
+				m.eachPane(m.endTyping)
 			}
 			*setting = !*setting
 			if setting == &m.s.ShowDetails {
-				m.details = m.s.ShowDetails
+				m.eachPane(func() { m.details = m.s.ShowDetails })
 			}
 			m.save()
 			m.settingsPanel(i)
@@ -70,7 +70,7 @@ func (m *Model) settingsPanel(at int) {
 	p.items = append(p.items, item{label: i18n.T("ui.theme"), right: themeName(m.s.Theme), desc: i18n.T("ui.themeDesc"), run: func(m *Model) {
 		m.s.Theme = nextTheme(m.s.Theme)
 		m.t = palette(m.s.Theme)
-		clear(m.cache)
+		m.eachPane(func() { clear(m.cache) })
 		m.save()
 		m.settingsPanel(themeRow)
 	}})
@@ -126,15 +126,17 @@ func (m *Model) cycleLanguage(dir int) {
 	i := max(0, slices.Index(languages, m.s.Language))
 	m.s.Language = languages[(i+dir+len(languages))%len(languages)]
 	i18n.Set(m.s.Language)
-	clear(m.cache)
+	m.eachPane(func() { clear(m.cache) })
 	clear(m.presence)
 	clear(m.info)
-	m.detailKey = ref{}
+	m.eachPane(func() { m.detailKey = ref{} })
 	if m.ready {
 		m.refresh()
-		if m.chat.Kind == "group" {
-			m.fetchInfo(false)
-		}
+		m.eachPane(func() {
+			if m.chat.Kind == "group" {
+				m.fetchInfo(false)
+			}
+		})
 	}
 	m.toast = ""
 	m.lastLines = nil

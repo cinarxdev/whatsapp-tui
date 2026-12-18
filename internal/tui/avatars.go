@@ -78,7 +78,7 @@ func (m *Model) headerAvatar() bool {
 	return m.s.Avatars && m.l.view.y == 3 && m.l.chat.w >= 26 && m.chat.JID != ""
 }
 func (m *Model) groupAvatar(v wacli.Message) bool {
-	return m.s.Avatars && m.chat.Kind == "group" && !v.FromMe && m.w-m.sidebarWidth() >= 20
+	return m.s.Avatars && m.chat.Kind == "group" && !v.FromMe && m.paneWidth() >= 20
 }
 func (m *Model) senderRect(i int) rect {
 	v, b := m.l.view, m.blocks[i]
@@ -136,7 +136,7 @@ func (m *Model) redrawPictures() {
 		}
 	}
 	clear(m.frames)
-	clear(m.cache)
+	m.eachPane(func() { clear(m.cache) })
 }
 
 func initials(name, jid string) string {

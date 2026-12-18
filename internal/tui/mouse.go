@@ -4,6 +4,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
 
 func (m *Model) mouse(e tea.MouseMsg) bool {
@@ -14,12 +15,15 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		return false
 	}
 	h := m.canvas.at(e.X, e.Y)
+	i := m.paneAt(e.X, e.Y)
 	if e.Action == tea.MouseActionMotion {
-		if m.hover == h.target {
+		if m.hover == h.target && i == m.hoverPane {
 			return false
 		}
-		m.hover = h.target
-		if h.action == "option" || h.action == "profile" {
+		m.hover, m.hoverPane = h.target, i
+		if h.action == "profile" && i >= 0 {
+			m.panes[i].popup.pos = h.index
+		} else if h.action == "option" {
 			m.popup.pos = h.index
 		}
 		return true
@@ -32,29 +36,37 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		if e.Button == tea.MouseButtonWheelUp {
 			d = -1
 		}
-		switch {
-		case m.popup.kind == "info":
-			m.scrollProfile(3 * d)
-		case m.popup.kind == "emoji":
-			m.moveEmoji(d, false)
-		case m.popup.kind != "":
-			m.popup.pos = clamp(m.popup.pos+d, len(m.popup.options())-1)
-		case m.l.side.contains(e.X, e.Y):
+		if i >= 0 && (m.popup.kind == "" || m.popup.kind == "info") {
+			m.withPane(m.panes[i], func() { m.wheel(e, d) })
+		} else if m.l.side.contains(e.X, e.Y) && (m.popup.kind == "" || m.popup.kind == "info" && m.l.chat.w > 0) {
 			m.first = clamp(m.first+d, len(m.filtered)-m.capacity())
-		case m.photo != "":
-			m.nextPhoto(d)
-		case m.l.strip.contains(e.X, e.Y) && m.focus == selection && m.details:
-			m.detailOffset = clamp(m.detailOffset+d, len(m.detailLines())-m.l.strip.h+1)
-		case m.l.strip.contains(e.X, e.Y) && len(m.files) > 0:
-			m.fileStart = clamp(m.fileStart+d, len(m.files)-1)
-		default:
-			m.scroll(d * 3)
+		} else {
+			m.wheel(e, d)
 		}
 		return true
 	}
 	right := e.Button == tea.MouseButtonRight
 	if !right && e.Button != tea.MouseButtonLeft {
 		return false
+	}
+	if m.popup.kind == "" || m.popup.kind == "info" {
+		if h.action == "toggleList" && !right && (m.popup.kind != "info" || len(m.panes) > 1) {
+			m.toggleList()
+			return true
+		}
+		if len(m.panes) > 1 && h.action == "chat" && m.popup.kind == "info" {
+			m.popup = panel{}
+		}
+		if i >= 0 && (i != m.activePane || m.focus == list && m.popup.kind == "") {
+			m.focusPane(i)
+			if h.action == "" {
+				return true
+			}
+		}
+		if h.action == "closePane" && !right {
+			m.closePane()
+			return true
+		}
 	}
 	if m.popup.kind != "" {
 		if m.popup.kind == "info" {
@@ -86,9 +98,7 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 	if h.action == "chat" {
 		c := m.filtered[h.index]
 		if right {
-			m.setFocus(list)
-			m.choose(c, false)
-			m.menu(true, e.X, e.Y)
+			m.menu(c, e.X, e.Y)
 		} else {
 			m.choose(c, true)
 		}
@@ -99,7 +109,7 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		alreadyOpen := m.selected == h.id && m.details
 		m.selectID(h.id, 0)
 		if right {
-			m.menu(false, e.X, e.Y)
+			m.menu(wacli.Chat{}, e.X, e.Y)
 			return true
 		}
 		now := time.Now()
@@ -203,4 +213,23 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		}
 	}
 	return true
+}
+
+func (m *Model) wheel(e tea.MouseMsg, d int) {
+	switch {
+	case m.popup.kind == "info":
+		m.scrollProfile(3 * d)
+	case m.popup.kind == "emoji":
+		m.moveEmoji(d, false)
+	case m.popup.kind != "":
+		m.popup.pos = clamp(m.popup.pos+d, len(m.popup.options())-1)
+	case m.photo != "":
+		m.nextPhoto(d)
+	case m.l.strip.contains(e.X, e.Y) && m.focus == selection && m.details:
+		m.detailOffset = clamp(m.detailOffset+d, len(m.detailLines())-m.l.strip.h+1)
+	case m.l.strip.contains(e.X, e.Y) && len(m.files) > 0:
+		m.fileStart = clamp(m.fileStart+d, len(m.files)-1)
+	default:
+		m.scroll(3 * d)
+	}
 }

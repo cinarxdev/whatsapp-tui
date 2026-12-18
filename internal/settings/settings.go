@@ -30,6 +30,7 @@ func (level *MotionLevel) UnmarshalJSON(raw []byte) error {
 }
 
 type Settings struct {
+	HideChatList   bool        `json:"hide_chat_list"`
 	ReadReceipts   bool        `json:"read_receipts"`
 	TypingStatus   bool        `json:"typing_status"`
 	AutoPhotos     bool        `json:"auto_photos"`

@@ -23,8 +23,8 @@ func (m *Model) state() media.PlayerState {
 }
 func (m *Model) stopPlaying() {
 	m.playSeq++
-	delete(m.cache, m.active.id)
-	delete(m.cache, m.starting.id)
+	m.inChat(m.active.chat, func() { delete(m.cache, m.active.id) })
+	m.inChat(m.starting.chat, func() { delete(m.cache, m.starting.id) })
 	if m.video != nil {
 		m.video.Stop()
 		m.video = nil
@@ -41,7 +41,6 @@ func (m *Model) stopPlaying() {
 	}
 }
 func (m *Model) closeMedia() {
-	m.stopPlaying()
 	if m.recCancel != nil {
 		m.recCancel()
 	}
@@ -98,7 +97,7 @@ func (m *Model) play(v wacli.Message, path string, frac float64) {
 				return
 			}
 			m.starting = ref{}
-			delete(m.cache, k.id)
+			m.inChat(k.chat, func() { delete(m.cache, k.id) })
 			if m.issue(err, i18n.T("ui.playFailed")) {
 				stop()
 				return
@@ -321,7 +320,7 @@ func (m *Model) nextPhoto(dir int) {
 }
 func (m *Model) recording() bool { return m.recCancel != nil }
 func (m *Model) record() {
-	if m.recording() || m.chat.JID == "" {
+	if m.anyPane(m.recording) || m.chat.JID == "" {
 		return
 	}
 	m.stopPlaying()
@@ -329,7 +328,7 @@ func (m *Model) record() {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.recCancel = cancel
 	m.recSeq++
-	seq := m.recSeq
+	owner, seq := m.pane, m.recSeq
 	m.queue(func() tea.Msg {
 		probe, done := context.WithTimeout(ctx, 15*time.Second)
 		defer done()
@@ -343,17 +342,17 @@ func (m *Model) record() {
 			if !release() {
 				return
 			}
-			if seq != m.recSeq {
+			if seq != owner.recSeq {
 				if rec != nil {
 					rec.Cancel()
 				}
 				return
 			}
 			if m.issue(err, i18n.T("ui.recordFailed")) {
-				m.cancelRecord()
+				m.withPane(owner, m.cancelRecord)
 				return
 			}
-			m.rec = rec
+			owner.rec = rec
 		})
 	})
 }

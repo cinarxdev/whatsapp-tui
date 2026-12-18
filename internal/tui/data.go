@@ -17,6 +17,7 @@ func (m *Model) Init() tea.Cmd {
 	b := m.b
 	return m.task(15*time.Second, func(ctx context.Context) change {
 		st, err := b.CheckStatus(ctx)
+		session := readPaneSession(st.LinkedJID)
 		firstRun := false
 		if path, pathErr := settings.Path(); pathErr == nil {
 			_, statErr := os.Stat(path)
@@ -30,6 +31,7 @@ func (m *Model) Init() tea.Cmd {
 				return
 			}
 			m.toast = ""
+			m.session = session
 			m.loadDrafts(st.LinkedJID)
 			if !m.hinted {
 				m.hinted = true
@@ -123,28 +125,30 @@ func (m *Model) event(e wacli.SyncEvent) {
 			m.syncCancel()
 		}
 		m.stopPlaying()
-		m.cancelRecord()
+		m.eachPane(m.cancelRecord)
 		if m.disk != nil {
-			m.trackDraft()
+			m.eachPane(m.trackDraft)
 			m.disk.close()
 			m.disk = nil
 		}
 		clear(m.drafts)
-		m.ready, m.login, m.opened = false, true, false
-		m.chat = wacli.Chat{}
-		m.chats, m.filtered, m.stored = nil, nil, nil
+		m.pane = newPane(m.s.ShowDetails)
+		if m.s.HideChatList {
+			m.focus = box
+		}
+		m.panes = []*pane{m.pane}
+		m.activePane, m.beforePreview, m.listOverlay = 0, nil, false
+		m.ready, m.login = false, true
+		m.listChoice = ""
+		m.chats, m.filtered = nil, nil
 		clear(m.pictures)
 		clear(m.info)
-		clear(m.effects)
-		m.closing, m.clearing = panel{}, ""
+		clear(m.globalEffects)
 		clear(m.presence)
 		m.chatsLoaded = false
 		clear(m.notified)
 		m.ticking = false
 		m.updateTitle()
-		m.resetHistory()
-		m.draft = draft{}
-		m.popup = panel{}
 	case wacli.EventPresence:
 		st.online = ""
 		if e.Active {
@@ -176,7 +180,7 @@ func (m *Model) event(e wacli.SyncEvent) {
 		m.presence[e.ChatJID] = st
 	}
 }
-func (m *Model) refresh() { m.loadChats(); m.loadMessages() }
+func (m *Model) refresh() { m.loadChats(); m.eachPane(m.loadMessages) }
 func (f *flight) start() bool {
 	if f.busy {
 		f.again = true
@@ -233,13 +237,13 @@ func (m *Model) loadChats() {
 					ring = true
 					m.notifyChat(c)
 				}
-				if c.JID == m.chat.JID {
+				m.inChat(c.JID, func() {
 					m.chat = c
 					if fresh && m.opened {
 						m.needRead = true
 						m.markRead()
 					}
-				}
+				})
 			}
 			if ring && m.s.Bell {
 				m.queue(ringBell)
@@ -248,6 +252,9 @@ func (m *Model) loadChats() {
 				m.tabEffects(tabCounts(m.chats), tabCounts(chats))
 			}
 			m.chats = slices.Clone(chats)
+			if initial {
+				m.restoreSession()
+			}
 			m.updateTitle()
 			m.filter(false)
 		}
@@ -262,7 +269,7 @@ func (m *Model) loadMessages() {
 		m.limit += page
 	}
 	b, n := m.b, m.limit
-	m.run(func(ctx context.Context) change {
+	m.run(m.paneJob(func(ctx context.Context) change {
 		rows, err := b.ListMessages(ctx, id, n)
 		return func(m *Model) {
 			defer m.messagesFlight.finish(m.loadMessages)
@@ -275,7 +282,7 @@ func (m *Model) loadMessages() {
 			}
 			m.accept(rows, n)
 		}
-	})
+	}))
 }
 func (m *Model) accept(rows []wacli.Message, n int) {
 	old := make(map[string]wacli.Message, len(m.stored))
@@ -319,7 +326,7 @@ func (m *Model) accept(rows []wacli.Message, n int) {
 	if m.photo != "" && !slices.ContainsFunc(rows, func(v wacli.Message) bool { return v.ID == m.photo && !v.Revoked }) {
 		m.photo = ""
 	}
-	if m.active.id != "" && !slices.ContainsFunc(rows, func(v wacli.Message) bool { return v.ID == m.active.id && !v.Revoked }) {
+	if m.active.chat == m.chat.JID && m.active.id != "" && !slices.ContainsFunc(rows, func(v wacli.Message) bool { return v.ID == m.active.id && !v.Revoked }) {
 		m.stopPlaying()
 	}
 	if !m.loaded && (m.opened || m.sidebarWidth() < m.w) {
@@ -355,6 +362,24 @@ func (m *Model) combine() {
 	}
 }
 func (m *Model) choose(c wacli.Chat, open bool) {
+	if open {
+		m.listChoice = ""
+		m.listOverlay = false
+		if c.JID != m.chat.JID {
+			m.restorePreview()
+		}
+		m.beforePreview = nil
+		if i := m.paneIndex(c.JID); i >= 0 && i != m.activePane {
+			m.endTyping()
+			if m.focus == list {
+				m.focus = box
+			}
+			m.panes[i], m.panes[m.activePane] = m.pane, m.panes[i]
+			m.pane = m.panes[m.activePane]
+			m.popup = panel{}
+			m.photo = ""
+		}
+	}
 	if m.chat.JID != c.JID {
 		if i := m.chatIndex(); i >= m.first && i < m.listEnd() && c.JID != "" {
 			m.previousRow = i - m.first
@@ -365,19 +390,18 @@ func (m *Model) choose(c wacli.Chat, open bool) {
 		delete(m.effects, effect{"latest", ""})
 		delete(m.effects, effect{"scroll", ""})
 		m.clearing = ""
-		m.endTyping()
-		m.stopPlaying()
-		m.cancelRecord()
+		m.savePane()
 		m.photo = ""
-		m.trackDraft()
-		m.drafts[m.chat.JID] = m.draft
+		m.detailKey = ref{}
+		m.matches = completionList{}
+		m.backfilling = false
 		m.lastClick = hit{}
 		m.draft = m.drafts[c.JID]
 		m.chat = c
 		if c.JID != "" && (open || m.sidebarWidth() < m.w) {
 			m.startEffect("header", "", 180)
 		}
-		if !open && m.focus != list {
+		if !open && m.focus != list && !m.s.HideChatList {
 			m.setFocus(list)
 		}
 		m.opened, m.needRead = false, false
@@ -408,7 +432,10 @@ func (m *Model) choose(c wacli.Chat, open bool) {
 	m.opened, m.needRead = true, m.needRead || unread(m.chat) && !m.reading[c.JID]
 	m.setFocus(box)
 	m.markRead()
-	b := m.b
+	m.subscribePresence()
+}
+func (m *Model) subscribePresence() {
+	c, b := m.chat, m.b
 	if c.Kind == "dm" {
 		m.run(func(ctx context.Context) change { _ = b.SubscribePresence(ctx, c.JID); return nil })
 	}
@@ -428,16 +455,16 @@ func (m *Model) markRead() {
 			if m.issue(err, i18n.T("ui.readFailed")) {
 				return
 			}
-			if c.JID == m.chat.JID && m.needRead {
-				m.markRead()
+			if i := m.paneIndex(c.JID); i >= 0 && m.panes[i].needRead {
+				m.withPane(m.panes[i], m.markRead)
 				return
 			}
 			for i, v := range m.chats {
 				if v.JID == c.JID && !v.LastTS.After(c.LastTS) && v.UnreadCount <= c.UnreadCount {
 					v.Unread, v.UnreadCount = false, 0
 					m.chats[i] = v
-					if m.chat.JID == c.JID {
-						m.chat = v
+					if i := m.paneIndex(c.JID); i >= 0 {
+						m.panes[i].chat = v
 					}
 				}
 			}
@@ -484,7 +511,7 @@ func (m *Model) startedTyping() {
 		return
 	}
 	if m.typingTo == "" {
-		m.after(4*time.Second, checkTyping)
+		m.typingTimer(4 * time.Second)
 	}
 	if m.typingTo == "" || time.Since(m.typingAt) > 3*time.Second {
 		m.typing(true)
@@ -493,6 +520,10 @@ func (m *Model) startedTyping() {
 	m.typingTo = m.chat.JID
 }
 
+func (m *Model) typingTimer(delay time.Duration) {
+	p := m.pane
+	m.after(delay, func(m *Model) { m.withPane(p, func() { checkTyping(m) }) })
+}
 func checkTyping(m *Model) {
 	if m.typingTo == "" {
 		m.unchanged = true
@@ -500,7 +531,7 @@ func checkTyping(m *Model) {
 	}
 	delay := 4*time.Second - time.Since(m.typingAt)
 	if delay > 0 {
-		m.after(delay, checkTyping)
+		m.typingTimer(delay)
 	} else {
 		m.endTyping()
 	}
@@ -508,7 +539,7 @@ func checkTyping(m *Model) {
 }
 
 func (m *Model) notifyChat(c wacli.Chat) {
-	if !m.s.Notify || m.opened && m.chat.JID == c.JID && !m.blur {
+	if i := m.paneIndex(c.JID); !m.s.Notify || i >= 0 && m.panes[i].opened && !m.blur {
 		return
 	}
 	now := m.clock()

@@ -14,13 +14,24 @@ func (m *Model) chatView() {
 	s.mark(rect{v.x, y, v.w, 1}, "info", "", 0)
 	right := v.right() - 2
 	x := v.x + 2
+	buttonsY := y
+	if len(m.panes) > 1 && v.w < 56 {
+		buttonsY = 0
+	}
+	if len(m.panes) > 1 {
+		m.button(right-1, buttonsY, " × ", t.muted, t.base, "closePane")
+		right -= 3
+	}
 	if v.w >= 20 {
 		info, search := i18n.T("ui.info"), i18n.T("ui.search")
 		right -= width(info)
-		m.button(right, y, info, t.muted, t.base, "info")
+		m.button(right, buttonsY, info, t.muted, t.base, "info")
 		right -= width(search) + 2
-		m.button(right, y, search, t.muted, t.base, "search")
+		m.button(right, buttonsY, search, t.muted, t.base, "search")
 		right -= 2
+	}
+	if buttonsY != y {
+		right = v.right() - 2
 	}
 	if m.headerAvatar() {
 		a := rect{x, y - 1, 4, 2}
@@ -34,11 +45,18 @@ func (m *Model) chatView() {
 		status = plural("ui.people", c)
 	}
 	nameSpace := right - x
+	if len(m.panes) > 1 && st.typing == "" && status != "" {
+		nameSpace = max(8, nameSpace-width(status)-2)
+	}
 	if st.typing != "" {
 		nameSpace = min(nameSpace, max(6, nameSpace-13))
 	}
 	name := cut(display(m.chat.Name, m.chat.JID), nameSpace)
-	s.put(x, y, name, t.text, t.base, true)
+	fg := t.text
+	if !m.isActive() {
+		fg = t.muted
+	}
+	s.put(x, y, name, fg, t.base, m.isActive())
 	s.mark(rect{x, y, width(name), 1}, "info", "", 0)
 	x += width(name) + 2
 	if st.typing != "" {

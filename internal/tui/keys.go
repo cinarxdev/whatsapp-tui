@@ -10,6 +10,26 @@ import (
 
 func (m *Model) key(k tea.KeyMsg) {
 	key := k.String()
+	if m.popup.kind == "" || m.popup.kind == "info" || m.popup.kind == "search" {
+		switch key {
+		case "ctrl+b":
+			m.toggleList()
+			return
+		case "ctrl+w":
+			m.closePane()
+			return
+		case "alt+left", "alt+right":
+			dir := 1
+			if key == "alt+left" {
+				dir = -1
+			}
+			m.focusPane((m.activePane + dir + len(m.panes)) % len(m.panes))
+			return
+		case "alt+1", "alt+2", "alt+3":
+			m.focusPane(int(key[4] - '1'))
+			return
+		}
+	}
 	if m.popup.kind == "info" && key != "f1" && key != "f2" && key != "ctrl+k" {
 		m.profileKey(key)
 		return
@@ -101,7 +121,7 @@ func (m *Model) key(k tea.KeyMsg) {
 		}
 		return
 	}
-	if key == "alt+b" {
+	if key == "alt+b" && m.focus != list {
 		m.fetchInfo(true)
 		return
 	}
@@ -133,7 +153,11 @@ func (m *Model) key(k tea.KeyMsg) {
 		if key == "shift+tab" {
 			dir = -1
 		}
-		m.setFocus(focus((int(m.focus) + dir + 3) % 3))
+		next := focus((int(m.focus) + dir + 3) % 3)
+		if next == list && m.s.HideChatList {
+			next = focus((int(next) + dir + 3) % 3)
+		}
+		m.setFocus(next)
 		return
 	}
 	if m.focus == list {
@@ -175,7 +199,7 @@ func (m *Model) key(k tea.KeyMsg) {
 			}
 		}
 	case " ", "space", "h", "left", "right":
-		if m.active.id != "" {
+		if m.active.chat == m.chat.JID && m.active.id != "" {
 			m.control(key)
 		} else if key == " " && m.current().MediaType == "audio" {
 			m.act("enter")
@@ -187,12 +211,14 @@ func (m *Model) key(k tea.KeyMsg) {
 func (m *Model) listKey(k tea.KeyMsg) {
 	key := k.String()
 	if op := chatKeys[key]; op != "" {
-		m.chatAction(op)
+		m.listAction(m.listChat(), op)
 		return
 	}
 	switch key {
+	case "|":
+		m.split(m.listChat())
 	case "enter":
-		m.choose(m.chat, true)
+		m.choose(m.listChat(), true)
 	case "up":
 		m.moveChat(-1)
 	case "down":

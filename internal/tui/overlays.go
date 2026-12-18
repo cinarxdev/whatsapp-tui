@@ -29,6 +29,7 @@ type panel struct {
 }
 
 func (m *Model) show(p panel) { m.popup = p }
+func (p panel) global() bool  { return p.kind != "" && p.kind != "info" }
 func (p panel) input() bool {
 	switch p.kind {
 	case "quick", "forward", "search", "folder", "emoji", "help":
@@ -47,18 +48,21 @@ func (p panel) options() []item {
 		return p.items
 	}
 	var rows []item
+	query := fold(p.query)
+	split := strings.Contains(fold(i18n.T("ui.split")), query)
 	for _, v := range p.items {
-		if strings.Contains(fold(v.label+" "+v.right), fold(p.query)) {
+		if split && v.right == "|" || strings.Contains(fold(v.label+" "+v.right), query) {
 			rows = append(rows, v)
 		}
 	}
 	return rows
 }
-func (m *Model) menu(chat bool, x, y int) {
+func (m *Model) menu(c wacli.Chat, x, y int) {
+	chat := c.JID != ""
 	p := panel{kind: "menu", title: i18n.T("ui.message"), x: x, y: y}
 	actions := m.messageActions()
 	if chat {
-		actions = m.chatActions()
+		actions = chatActions(c)
 		p.title = i18n.T("ui.chat")
 	}
 	for _, a := range actions {
@@ -71,7 +75,7 @@ func (m *Model) menu(chat bool, x, y int) {
 		}
 		p.items = append(p.items, item{label: a.label, right: key, run: func(m *Model) {
 			if chat {
-				m.chatAction(a.key)
+				m.listAction(c, a.key)
 			} else {
 				m.act(a.key)
 			}
@@ -168,6 +172,9 @@ func (m *Model) panelKey(k tea.KeyMsg) {
 	}
 }
 func chatShortcut(op string) string {
+	if op == "split" {
+		return "|"
+	}
 	for key, v := range chatKeys {
 		if v == op {
 			return "Alt+" + strings.ToUpper(strings.TrimPrefix(key, "alt+"))
@@ -224,8 +231,13 @@ func (m *Model) quick(forward bool) {
 	add(i18n.T("ui.nextUnread"), "Alt+↓", func(m *Model) { m.nextUnread(1) })
 	add(i18n.T("ui.prevUnread"), "Alt+↑", func(m *Model) { m.nextUnread(-1) })
 	add(i18n.T("ui.emoji.open"), "Ctrl+E", func(m *Model) { m.emojiPanel(false) })
-	for _, a := range m.chatActions() {
-		if a.key != "info" {
+	for _, c := range chats {
+		add(i18n.T("ui.splitChat", display(c.Name, c.JID)), "|", func(m *Model) { m.split(c) })
+	}
+	add(i18n.T("ui.toggleList"), "Ctrl+B", func(m *Model) { m.toggleList() })
+	add(i18n.T("ui.closePane"), "Ctrl+W", func(m *Model) { m.closePane() })
+	for _, a := range chatActions(m.chat) {
+		if a.key != "info" && a.key != "split" {
 			add(a.label, chatShortcut(a.key), func(m *Model) { m.chatAction(a.key) })
 		}
 	}

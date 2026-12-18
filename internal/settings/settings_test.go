@@ -49,3 +49,31 @@ func TestMotionJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestChatListPreference(t *testing.T) {
+	dir := t.TempDir()
+	for _, key := range []string{"APPDATA", "HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(key, dir)
+	}
+	path, err := Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Load().HideChatList {
+		t.Fatal("hidden by default")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"theme":"nord"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := Load()
+	if s.HideChatList || s.Theme != "nord" {
+		t.Fatal("legacy preference", s)
+	}
+	s.HideChatList = true
+	if err := Save(s); err != nil || Load() != s {
+		t.Fatal("did not persist", err)
+	}
+}

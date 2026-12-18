@@ -107,9 +107,9 @@ func kindLabel(k string) string {
 func (m *Model) bubbleFor(msg wacli.Message, group bool) *bubble {
 	id, t, w := msg.ID, m.t, m.maxWidth()
 	if m.groupAvatar(msg) {
-		w = min(w, m.w-m.sidebarWidth()-avatarGap-6)
+		w = min(w, m.paneWidth()-avatarGap-6)
 	}
-	dynamic := m.active.id == id || m.loading(msg)
+	dynamic := m.active == m.keyOf(msg) || m.loading(msg)
 	if b := m.cache[id]; b != nil && b.limit == w && b.group == group && !dynamic {
 		return b
 	}

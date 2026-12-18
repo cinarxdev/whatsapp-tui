@@ -50,10 +50,7 @@ func (m *Model) firstVisible() int {
 }
 func (m *Model) visible(b block) bool { return b.end > m.offset && b.top < m.offset+m.l.view.h }
 func (m *Model) maxWidth() int {
-	w := m.w - m.sidebarWidth()
-	if w == 0 {
-		w = m.w
-	}
+	w := m.paneWidth()
 	return max(1, min(76, w*72/100-2))
 }
 
@@ -122,9 +119,10 @@ func (m *Model) reflow() {
 		m.selectID(m.jump, 1)
 		m.jump = ""
 		id := m.flash
+		p := m.pane
 		m.after(1200*time.Millisecond, func(m *Model) {
-			if m.flash == id {
-				m.flash = ""
+			if p.flash == id {
+				p.flash = ""
 			}
 		})
 	}
@@ -199,7 +197,12 @@ func (m *Model) selectID(id string, direction int) {
 		m.follow = false
 	}
 	m.focus, m.selected, m.reveal = selection, id, direction
-	m.searchFocus = false
+	if m.isActive() {
+		m.searchFocus = false
+		m.beforePreview = nil
+		m.listChoice = ""
+		m.listOverlay = false
+	}
 }
 func (m *Model) selectVisible(last bool) {
 	for i := m.firstVisible(); i < len(m.blocks) && m.visible(m.blocks[i]); i++ {
@@ -253,7 +256,19 @@ func (m *Model) goTo(id string) {
 	m.jump = id
 }
 func (m *Model) setFocus(f focus) {
-	m.searchFocus = false
+	if m.isActive() {
+		if f == list && m.s.HideChatList {
+			f = box
+		}
+		if f != list {
+			m.listChoice = ""
+			m.beforePreview = nil
+			m.listOverlay = false
+		} else if len(m.panes) > 1 && m.fixedSidebar() == 0 {
+			m.listOverlay = true
+		}
+		m.searchFocus = false
+	}
 	if f != box {
 		m.endTyping()
 	}
@@ -268,9 +283,11 @@ func (m *Model) setFocus(f focus) {
 		}
 	}
 	if f == list {
-		m.opened, m.needRead = false, false
+		if m.w < 76 {
+			m.opened, m.needRead = false, false
+		}
 		if m.tab == unreadTab && m.chatIndex() < 0 && len(m.filtered) > 0 {
-			m.choose(m.filtered[0], false)
+			m.preview(m.filtered[0])
 		}
 		m.keepChatVisible()
 	}

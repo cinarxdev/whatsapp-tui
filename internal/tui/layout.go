@@ -237,22 +237,31 @@ type layout struct {
 }
 
 func (m *Model) sidebarWidth() int {
-	if m.w >= 76 {
-		return max(33, min(m.w*30/100, 48))
+	if m.s.HideChatList {
+		return 0
 	}
-	if m.focus == list {
+	if m.listOverlay {
+		return min(38, m.w)
+	}
+	if w := m.fixedSidebar(); w > 0 {
+		return w
+	}
+	if len(m.panes) == 1 && m.focus == list {
 		return m.w
 	}
 	return 0
 }
 func (m *Model) measure() layout {
-	w, h := m.w, m.h
+	h := m.h
 	var l layout
-	left := m.sidebarWidth()
-	l.side = rect{0, 0, left, h}
-	l.chat = rect{left, 0, w - left, h}
+	l.side = rect{0, 0, m.sidebarWidth(), h}
+	l.chat = m.paneBounds()
+	left, w := l.chat.x, l.chat.right()
 	l.step, l.listY = 2, 4
 	head, pad := 2, 0
+	if len(m.panes) > 1 {
+		head = 3
+	}
 	if h >= 30 {
 		l.step, l.listY, head, pad = 3, 5, 3, 1
 	}
@@ -291,41 +300,78 @@ func (m *Model) View() string {
 			s.center(s.rect, m.h/2+2, m.toast, m.t.red, m.t.base)
 		}
 	} else {
-		if m.l.side.w > 0 {
+		if m.l.side.w > 0 && !m.listOverlay {
 			m.sidebar()
 		}
-		if m.l.chat.w > 0 {
-			m.composer()
-			m.drawStrip()
-			m.chatView()
-			if m.photo != "" {
-				m.photoView()
+		m.eachPane(m.drawPane)
+		if len(m.panes) > 1 {
+			for _, p := range m.panes[1:] {
+				s.fill(rect{p.l.chat.x - 1, 0, 1, m.h}, m.t.field)
+			}
+			if m.popup.kind != "info" && m.photo == "" {
+				x := max(m.panes[0].l.chat.x+2, min(m.markerX(), m.w-3))
+				s.put(x-2, m.l.view.y-1, "▁▁▁▁▁", m.t.green, m.t.base, false)
 			}
 		}
-		if m.popup.kind != "" || m.closing.kind != "" {
-			opacity := m.panelOpacity()
-			s.dim(m.t, s.rect, 0.6*opacity)
-			s.layer = 1
-			if !m.enabled("panel") {
-				s.images = nil
-			}
-			before := len(s.hits)
-			if m.closing.kind != "" {
-				m.popup = m.closing
-			}
-			s.holdPictures = opacity < 1
-			m.drawPopup()
-			if len(s.hits) > before {
-				s.dim(m.t, s.hits[before].rect, 1-opacity)
-			}
-			if m.closing.kind != "" {
-				m.popup = panel{}
-				s.hits = s.hits[:before]
-			}
+		if m.listOverlay {
+			s.layer++
+			m.sidebar()
+			s.layer--
+		}
+		if m.popup.global() || m.closing.global() {
+			m.drawOverlay(s.rect)
 		}
 	}
 	m.publishPictures()
 	return m.frame
+}
+
+func (m *Model) drawPane() {
+	if m.hoverPane < 0 || m.hoverPane >= len(m.panes) || m.panes[m.hoverPane] != m.pane {
+		hover := m.hover
+		m.hover = target{}
+		defer func() { m.hover = hover }()
+	}
+	l := m.l
+	if l.chat.w > 0 {
+		m.composer()
+		m.drawStrip()
+		m.chatView()
+		if m.photo != "" {
+			m.photoView()
+		}
+	}
+	if m.popup.kind == "info" || m.closing.kind == "info" {
+		m.drawOverlay(m.profileArea())
+	}
+	if l.chat.x == 0 && l.chat.w > 0 && l.side.w == 0 && m.photo == "" {
+		m.button(0, 0, "≡", m.t.muted, m.t.base, "toggleList")
+		m.canvas.mark(rect{0, 0, 2, 1}, "toggleList", "", 0)
+	}
+}
+func (m *Model) drawOverlay(area rect) {
+	s := m.canvas
+	opacity := m.panelOpacity()
+	s.dim(m.t, area, 0.6*opacity)
+	s.layer++
+	if !m.enabled("panel") && area == s.rect {
+		s.images = nil
+	}
+	before := len(s.hits)
+	if m.closing.kind != "" {
+		m.popup = m.closing
+	}
+	s.holdPictures = opacity < 1
+	m.drawPopup()
+	s.holdPictures = false
+	if len(s.hits) > before {
+		s.dim(m.t, s.hits[before].rect, 1-opacity)
+	}
+	if m.closing.kind != "" {
+		m.popup = panel{}
+		s.hits = s.hits[:before]
+	}
+	s.layer--
 }
 
 func (m *Model) publishPictures() {
