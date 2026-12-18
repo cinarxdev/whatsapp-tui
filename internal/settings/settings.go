@@ -1,0 +1,82 @@
+package settings
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+type Settings struct {
+	ReadReceipts   bool   `json:"read_receipts"`
+	TypingStatus   bool   `json:"typing_status"`
+	AutoPhotos     bool   `json:"auto_photos"`
+	AutoVoice      bool   `json:"auto_voice"`
+	ShowDetails    bool   `json:"show_details"`
+	Bell           bool   `json:"bell"`
+	ShowHints      bool   `json:"show_hints"`
+	Theme          string `json:"theme"`
+	DownloadFolder string `json:"download_folder"`
+	Avatars        bool   `json:"avatars"`
+	Language       string `json:"language"`
+	Notify         bool   `json:"notify"`
+	NotifyPreview  bool   `json:"notify_preview"`
+	Motion         bool   `json:"motion"`
+}
+
+func Default() Settings {
+	return Settings{
+		ReadReceipts:  true,
+		TypingStatus:  true,
+		AutoPhotos:    true,
+		AutoVoice:     true,
+		Avatars:       true,
+		Notify:        true,
+		NotifyPreview: true,
+		Motion:        true,
+		ShowHints:     true,
+		Theme:         "koyu",
+	}
+}
+
+func Path() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "whatsapp-tui", "settings.json"), nil
+}
+
+func Load() Settings {
+	s := Default()
+	p, err := Path()
+	if err != nil {
+		return s
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return s
+	}
+	if json.Unmarshal(raw, &s) != nil {
+		return Default()
+	}
+	return s
+}
+
+func Save(s Settings) error {
+	p, err := Path()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}

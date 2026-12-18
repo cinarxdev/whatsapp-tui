@@ -1,0 +1,112 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/cinarxdev/whatsapp-tui/internal/console"
+	"github.com/cinarxdev/whatsapp-tui/internal/demo"
+	"github.com/cinarxdev/whatsapp-tui/internal/settings"
+	"github.com/cinarxdev/whatsapp-tui/internal/tui"
+	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
+
+	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
+)
+
+var version = "dev"
+
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
+
+func main() {
+	conf := settings.Load()
+	i18n.Set(conf.Language)
+	for i, a := range os.Args {
+		if v, ok := strings.CutPrefix(a, "--lang="); ok {
+			i18n.Set(v)
+		} else if (a == "--lang" || a == "-lang") && i+1 < len(os.Args) {
+			i18n.Set(os.Args[i+1])
+		}
+	}
+	var o wacli.Options
+	demoMode := flag.Bool("demo", false, i18n.T("main.flag_demo"))
+	lang := flag.String("lang", "", i18n.T("main.flag_lang"))
+	showVersion := flag.Bool("version", false, i18n.T("main.flag_version"))
+	flag.StringVar(&o.Account, "account", "", i18n.T("main.flag_account"))
+	flag.StringVar(&o.Store, "store", "", i18n.T("main.flag_store"))
+	flag.StringVar(&o.Binary, "wacli", "", i18n.T("main.flag_wacli"))
+	flag.Parse()
+	if *showVersion {
+		fmt.Println("watui", buildVersion())
+		return
+	}
+	if *lang != "" {
+		conf.Language = *lang
+		i18n.Set(*lang)
+	}
+	if err := run(conf, o, *demoMode); err != nil {
+		fmt.Fprintln(os.Stderr, "watui:", err)
+		os.Exit(1)
+	}
+}
+
+func run(conf settings.Settings, o wacli.Options, demoMode bool) error {
+	open := func() (wacli.Backend, error) { return wacli.NewClient(o) }
+	if demoMode {
+		open = demo.New
+	}
+	backend, err := open()
+	if err != nil {
+		return err
+	}
+	defer backend.Close()
+
+	if err := login(backend); err != nil {
+		return err
+	}
+	model := tui.New(backend, conf)
+	defer model.Cleanup()
+	out := console.NewOutput(os.Stdout)
+	model.SetPictureSink(func(pics []tui.Picture, changed []int) {
+		list := make([]console.Picture, len(pics))
+		for i, p := range pics {
+			list[i] = console.Picture{X: p.X, Y: p.Y, Rows: p.Rows, Sixel: p.Sixel}
+		}
+		out.Frame(list, changed)
+	})
+	options := append(console.Options(), tea.WithOutput(out), tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithReportFocus())
+	program := tea.NewProgram(model, options...)
+	restore, err := console.Start(program)
+	if err != nil {
+		return fmt.Errorf(i18n.T("main.not_terminal"), err)
+	}
+	defer restore()
+	_, err = program.Run()
+	return err
+}
+
+func login(b wacli.Backend) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if st, err := b.CheckStatus(ctx); err != nil || st.Authenticated {
+		return err
+	}
+	fmt.Println(i18n.T("main.login"))
+	cmd := b.AuthCmd()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}

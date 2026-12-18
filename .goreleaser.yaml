@@ -1,0 +1,47 @@
+version: 2
+
+project_name: watui
+
+builds:
+  - main: ./cmd/watui
+    binary: watui
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    goos: [windows, linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags: ["-s -w -X main.version={{ .Tag }}"]
+
+archives:
+  - name_template: "watui_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [README.md, LICENSE]
+
+release:
+  github:
+    owner: cinarxdev
+    name: whatsapp-tui
+
+checksum:
+  name_template: checksums.txt
+
+scoops:
+  - name: watui
+    directory: bucket
+    repository:
+      owner: cinarxdev
+      name: whatsapp-tui
+      branch: main
+    commit_author:
+      name: cinarxdev
+      email: 277316711+cinarxdev@users.noreply.github.com
+    commit_msg_template: "scoop: watui {{ .Tag }}"
+    homepage: https://github.com/cinarxdev/whatsapp-tui
+    description: WhatsApp in your terminal.
+    license: MIT
+    depends: [ffmpeg]
+
+changelog:
+  sort: asc

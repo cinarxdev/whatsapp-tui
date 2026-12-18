@@ -1,0 +1,71 @@
+package tui
+
+import "github.com/cinarxdev/whatsapp-tui/internal/i18n"
+
+func (m *Model) chatView() {
+	l, t, s := m.l, m.t, m.canvas
+	v := l.view
+	if m.chat.JID == "" {
+		s.center(v, v.y+v.h/2, i18n.T("ui.selectChat"), t.muted, t.base)
+		return
+	}
+
+	y := v.y / 2
+	right := v.right() - 2
+	x := v.x + 2
+	if v.w >= 20 {
+		info, search := i18n.T("ui.info"), i18n.T("ui.search")
+		right -= width(info)
+		m.button(right, y, info, t.muted, t.base, "info")
+		right -= width(search) + 2
+		m.button(right, y, search, t.muted, t.base, "search")
+		right -= 2
+	}
+	if m.headerAvatar() {
+		a := rect{x, y - 1, 4, 2}
+		m.avatar(a, l.chat, m.chat.JID, m.chat.Name, false)
+		s.mark(a, "info", "", 0)
+		x += avatarGap
+	}
+	st := m.presence[m.chat.JID]
+	status := st.online
+	if c := len(m.info[m.chat.JID].Members); c > 0 {
+		status = plural("ui.people", c)
+	}
+	nameSpace := right - x
+	if st.typing != "" {
+		nameSpace = min(nameSpace, max(6, nameSpace-13))
+	}
+	name := cut(display(m.chat.Name, m.chat.JID), nameSpace)
+	s.put(x, y, name, t.text, t.base, true)
+	s.mark(rect{x, y, width(name), 1}, "info", "", 0)
+	x += width(name) + 2
+	if st.typing != "" {
+		typing := m.typingLabel(st.typing, right-x)
+		if status != "" && m.chat.Kind == "group" && width(status)+2+width(typing) <= right-x {
+			typing = status + ", " + typing
+		}
+		status = typing
+	}
+	s.put(x, y, cut(status, right-x), t.muted, t.base, false)
+	if !m.loaded {
+		s.center(v, v.y+v.h/2, i18n.T("ui.loadingMessages"), t.muted, t.base)
+	}
+	if m.loaded && len(m.messages) == 0 {
+		s.center(v, v.y+v.h/2, i18n.T("ui.emptyChat"), t.dim, t.base)
+	}
+	if m.exhausted && m.offset == 0 && len(m.messages) > 0 {
+		label := cut(i18n.T("ui.getOlder"), v.w)
+		m.button(v.x+(v.w-width(label))/2, v.y, label, t.muted, t.base, "history")
+	}
+	for i := m.firstVisible(); i < len(m.blocks) && m.blocks[i].top <= m.offset+v.h+1; i++ {
+		m.drawBlock(i)
+	}
+	s.dim(t, v, 1-m.progress("open", ""))
+	if m.newCount > 0 {
+		label := cut(" ↓ "+plural("ui.new", m.newCount)+" ", v.w)
+		dx := int((1 - m.progress("latest", "")) * float64(min(6, (v.w-width(label))/2)))
+		m.button(v.x+(v.w-width(label))/2+dx, v.end()-1, label, t.green, t.field, "latest")
+	}
+
+}
