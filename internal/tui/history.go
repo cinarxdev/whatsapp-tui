@@ -25,6 +25,7 @@ type history struct {
 	cache                          map[string]*bubble
 	selected, flash, jump          string
 	offset, total, limit, newCount int
+	scrollOrigin                   int
 	exhausted, loaded              bool
 	follow                         bool
 	reveal                         int
@@ -136,7 +137,7 @@ func (m *Model) reflow() {
 		}
 	}
 	if m.follow {
-		m.offset = m.bottom()
+		m.offset = interpolate(m.scrollOrigin, m.bottom(), m.progress("scroll", ""))
 	}
 	m.offset = clamp(m.offset, m.bottom())
 	if m.reveal != 0 {
@@ -163,7 +164,16 @@ func (m *Model) reflow() {
 		m.newCount = 0
 	}
 }
+func (m *Model) jumpLatest() {
+	if m.offset < m.bottom() {
+		m.scrollOrigin = m.offset
+		m.startEffect("scroll", "", 160)
+	}
+	m.follow, m.newCount = true, 0
+	delete(m.effects, effect{"latest", ""})
+}
 func (m *Model) scroll(n int) {
+	delete(m.effects, effect{"scroll", ""})
 	m.offset = clamp(m.offset+n, m.bottom())
 	m.follow = m.offset == m.bottom()
 	if n < 0 && m.offset == 0 {
@@ -183,6 +193,10 @@ func (m *Model) selectID(id string, direction int) {
 	}
 	if m.focus == box {
 		m.endTyping()
+	}
+	if m.progress("scroll", "") < 1 {
+		delete(m.effects, effect{"scroll", ""})
+		m.follow = false
 	}
 	m.focus, m.selected, m.reveal = selection, id, direction
 	m.searchFocus = false

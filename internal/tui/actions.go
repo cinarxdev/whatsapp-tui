@@ -77,6 +77,7 @@ func (m *Model) backfill(c wacli.Chat) {
 		return
 	}
 	m.backfilling = true
+	m.startEffect("status", "", 140)
 	b := m.b
 	m.queue(m.task(100*time.Second, func(ctx context.Context) change {
 		count := func() (int, error) {

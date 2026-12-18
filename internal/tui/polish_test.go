@@ -39,7 +39,7 @@ func TestHistoryResult(t *testing.T) {
 		m, f := create(t, 20)
 		b := &historySpy{fake: f, added: n}
 		m.b = b
-		m.s.Motion = true
+		advance := controlledClock(m)
 		m.s.ShowHints = false
 		m.chatAction("history")
 		m.chatAction("history")
@@ -50,6 +50,7 @@ func TestHistoryResult(t *testing.T) {
 		jobs := cmd().(tea.BatchMsg)
 		m.Update(jobs[0]())
 		m.Update(jobs[1]())
+		advance(150)
 		if m.ticking || m.backfilling || b.calls != 1 || b.budget < time.Minute {
 			t.Fatal("backfill deadline or duplicate", b.calls, b.budget)
 		}

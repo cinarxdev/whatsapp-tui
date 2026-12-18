@@ -6,21 +6,44 @@ import (
 	"path/filepath"
 )
 
+type MotionLevel string
+
+const (
+	MotionOff    MotionLevel = "off"
+	MotionLow    MotionLevel = "low"
+	MotionMedium MotionLevel = "medium"
+	MotionHigh   MotionLevel = "high"
+)
+
+func (level *MotionLevel) UnmarshalJSON(raw []byte) error {
+	var value string
+	*level = MotionMedium
+	if string(raw) == "false" {
+		*level = MotionOff
+	} else if json.Unmarshal(raw, &value) == nil {
+		switch MotionLevel(value) {
+		case MotionOff, MotionLow, MotionMedium, MotionHigh:
+			*level = MotionLevel(value)
+		}
+	}
+	return nil
+}
+
 type Settings struct {
-	ReadReceipts   bool   `json:"read_receipts"`
-	TypingStatus   bool   `json:"typing_status"`
-	AutoPhotos     bool   `json:"auto_photos"`
-	AutoVoice      bool   `json:"auto_voice"`
-	ShowDetails    bool   `json:"show_details"`
-	Bell           bool   `json:"bell"`
-	ShowHints      bool   `json:"show_hints"`
-	Theme          string `json:"theme"`
-	DownloadFolder string `json:"download_folder"`
-	Avatars        bool   `json:"avatars"`
-	Language       string `json:"language"`
-	Notify         bool   `json:"notify"`
-	NotifyPreview  bool   `json:"notify_preview"`
-	Motion         bool   `json:"motion"`
+	ReadReceipts   bool        `json:"read_receipts"`
+	TypingStatus   bool        `json:"typing_status"`
+	AutoPhotos     bool        `json:"auto_photos"`
+	AutoVoice      bool        `json:"auto_voice"`
+	ShowDetails    bool        `json:"show_details"`
+	Bell           bool        `json:"bell"`
+	ShowHints      bool        `json:"show_hints"`
+	Theme          string      `json:"theme"`
+	DownloadFolder string      `json:"download_folder"`
+	Avatars        bool        `json:"avatars"`
+	Language       string      `json:"language"`
+	Notify         bool        `json:"notify"`
+	NotifyPreview  bool        `json:"notify_preview"`
+	Motion         MotionLevel `json:"motion"`
 }
 
 func Default() Settings {
@@ -32,7 +55,7 @@ func Default() Settings {
 		Avatars:       true,
 		Notify:        true,
 		NotifyPreview: true,
-		Motion:        true,
+		Motion:        MotionMedium,
 		ShowHints:     true,
 		Theme:         "koyu",
 	}

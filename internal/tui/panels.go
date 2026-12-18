@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,12 +33,19 @@ func (s *screen) dim(t theme, area rect, amount float64) {
 		return v
 	}
 	area = area.clip(s.rect)
+	s.images = slices.DeleteFunc(s.images, func(i image) bool { return i.clip(area).w > 0 && i.clip(area).h > 0 })
+	styles := map[string]string{}
 	for _, line := range s.rows[area.y:area.end()] {
 		for i, p := range line {
 			if p.x < area.x || p.x >= area.right() {
 				continue
 			}
-			line[i].style = trueColor.ReplaceAllStringFunc(p.style, fade)
+			style, ok := styles[p.style]
+			if !ok {
+				style = trueColor.ReplaceAllStringFunc(p.style, fade)
+				styles[p.style] = style
+			}
+			line[i].style = style
 			if strings.Contains(p.s, "\x1b") {
 				line[i].s = trueColor.ReplaceAllStringFunc(p.s, fade)
 			}

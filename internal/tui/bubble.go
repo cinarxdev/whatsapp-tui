@@ -204,7 +204,7 @@ func (b *bubble) reactions(rx []wacli.Reaction, t theme) {
 			r = row{action: "details"}
 		}
 		if r.w > 0 {
-			r.add("  ", t.text, "", false)
+			r.w += 2
 		}
 		r.add(cut(item, b.limit), t.text, "details", e == mine)
 		chip := &r.parts[len(r.parts)-1]
@@ -242,24 +242,30 @@ func (b *bubble) stamp(msg wacli.Message, t theme) {
 		r.parts[len(r.parts)-1].tick = true
 	}
 }
-func (m *Model) bg(msg wacli.Message) string {
-	selected := msg.ID == m.selected || msg.ID == m.flash || msg.ID == m.hover.id
+func (m *Model) bubbleColor(msg wacli.Message, strength float64) string {
+	if msg.ID == m.hover.id {
+		strength = 1
+	}
 	if msg.FromMe {
-		if selected {
-			return m.t.outSel
-		}
-		return m.t.out
+		return blend(m.t.out, m.t.outSel, strength)
 	}
-	if selected {
-		return m.t.inSel
+	return blend(m.t.field, m.t.inSel, strength)
+}
+func (m *Model) bg(msg wacli.Message) string {
+	if msg.ID == m.selected || msg.ID == m.flash {
+		return m.bubbleColor(msg, 1)
 	}
-	return m.t.field
+	return m.bubbleColor(msg, 0)
 }
 func (m *Model) drawBlock(i int) {
 	msg, bl, s, t, v := m.messages[i], m.blocks[i], m.canvas, m.t, m.l.view
 	b := bl.b
+	shift, eighths := m.bubblePosition(i)
 	y := v.y + bl.top - m.offset
 	above := y - 1
+	if m.progress("open", "") < .55 {
+		above++
+	}
 	if msg.ID == m.unreadID && m.unreadID != "" {
 		if above >= v.y && above < v.end() {
 			s.center(v, above, plural("ui.unread", m.dividerCount), t.green, t.base)
@@ -269,16 +275,14 @@ func (m *Model) drawBlock(i int) {
 	if bl.day && above >= v.y && above < v.end() {
 		s.center(v, above, day(msg.Timestamp, m.now, false), t.dim, t.base)
 	}
-	bg := m.bg(msg)
-	shift := m.bubbleShift(i)
+	strength := m.selectionStrength(msg.ID)
+	bg := m.bubbleColor(msg, strength)
 	y += shift
 	if msg.FromMe {
 		bg = blend(t.field, bg, m.progress("send", msg.ID))
-		if shift > 0 {
+		if shift > 0 && m.progress("send", msg.ID) < 1 {
 			v.h = m.l.box.end() - v.y
 		}
-	} else {
-		bg = blend(t.base, bg, m.progress("incoming", msg.ID))
 	}
 	w := min(v.w, b.w+2)
 	pad := min(2, max(0, (v.w-w)/2))
@@ -303,10 +307,10 @@ func (m *Model) drawBlock(i int) {
 	if area.h <= 0 {
 		return
 	}
-	s.mark(area, "message", msg.ID, i)
+	s.mark(area.clip(m.l.view), "message", msg.ID, i)
 	for sy := area.y; sy < area.end(); sy++ {
-		if msg.ID == m.selected || msg.ID == m.flash {
-			s.put(bar, sy, "▏", t.amber, t.base, true)
+		if strength > 0 {
+			s.put(bar, sy, "▏", blend(t.base, t.amber, strength), t.base, true)
 		}
 		if sy == y && b.group || sy == r.end()-1 {
 			edge := "▄"
@@ -317,15 +321,22 @@ func (m *Model) drawBlock(i int) {
 			if msg.ID == m.flash {
 				edgeColor = t.amber
 			}
-			s.put(x, sy, strings.Repeat(edge, w), edgeColor, t.base, false)
+			back := t.base
+			if eighths != 0 {
+				edge = [...]string{" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"}[4-eighths]
+				if sy == r.end()-1 {
+					edgeColor, back = back, edgeColor
+				}
+			}
+			s.put(x, sy, strings.Repeat(edge, w), edgeColor, back, false)
 			continue
 		}
 		line := b.rows[sy-y-b.topPad()]
 		s.fill(rect{x, sy, w, 1}, bg)
-		if line.action != "" && line.action != "details" {
+		if sy < m.l.view.end() && line.action != "" && line.action != "details" {
 			s.mark(rect{x + 1, sy, w - 2, 1}, line.action, msg.ID, i)
 		}
-		if line.waveWidth > 0 {
+		if sy < m.l.view.end() && line.waveWidth > 0 {
 			start, n := line.waveStart, line.waveWidth
 			s.mark(rect{x + 1 + start, sy, min(w-2-start, n), 1}, "wave", msg.ID, i)
 		}
@@ -337,7 +348,12 @@ func (m *Model) drawBlock(i int) {
 				fg = t.amber
 			}
 			if p.emoji != "" {
-				fill = blend(t.amber, fill, m.progress("chip:"+p.emoji, msg.ID))
+				pop := m.progress("chip:"+p.emoji, msg.ID)
+				fill = blend(fill, t.amber, .38*(1-pop))
+				if pop > .1 && pop < .85 {
+					s.put(x+p.x, sy, " ", fill, fill, false)
+					s.put(x+1+p.x+width(value), sy, " ", fill, fill, false)
+				}
 			}
 			if p.tick {
 				label, color := m.tickStyle(msg.Tick, "tick", msg.ID, bg)
@@ -347,7 +363,7 @@ func (m *Model) drawBlock(i int) {
 				fill = blend(bg, t.text, .10)
 			}
 			s.putStyled(x+1+p.x, sy, value, fg, fill, p.bold, p.decoration)
-			if p.action != "" {
+			if sy < m.l.view.end() && p.action != "" {
 				s.mark(rect{x + 1 + p.x, sy, width(value), 1}, p.action, msg.ID, i)
 			}
 		}
@@ -357,6 +373,9 @@ func (m *Model) drawBlock(i int) {
 			top := y + b.topPad() + k
 			s.image(rect{x + 1, top, f.Cols, f.Rows}, area.clip(v), f.Sixel)
 		}
+	}
+	if !msg.FromMe {
+		s.dim(t, rect{v.x, area.y, v.w, area.h}, 1-m.progress("incoming", msg.ID))
 	}
 }
 func (b *bubble) picture(f media.Frame, action string, t theme) {

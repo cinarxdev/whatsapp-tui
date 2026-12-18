@@ -161,6 +161,10 @@ func (m *Model) key(k tea.KeyMsg) {
 			m.older()
 		} else {
 			m.selectID(m.blocks[len(m.blocks)-1].id, -1)
+			if m.enabled("scroll") {
+				m.reveal = 0
+				m.jumpLatest()
+			}
 		}
 	case " ", "space", "h", "left", "right":
 		if m.active.id != "" {

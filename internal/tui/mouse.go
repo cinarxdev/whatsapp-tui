@@ -151,7 +151,7 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 	case "info", "history":
 		m.chatAction(h.action)
 	case "latest":
-		m.follow = true
+		m.jumpLatest()
 		m.setFocus(box)
 	case "submit":
 		m.submit()

@@ -36,7 +36,7 @@ func TestDemo(t *testing.T) {
 	t.Run("profile pictures", func(t *testing.T) {
 		spy := &demoPictures{b, make(map[pictureID]int)}
 		prefs := s
-		prefs.Motion = false
+		prefs.Motion = settings.MotionOff
 		model := New(spy, prefs)
 		t.Cleanup(model.Cleanup)
 		model.ready = true
@@ -184,8 +184,9 @@ func TestDemo(t *testing.T) {
 			t.Fatal(err)
 		}
 		video.LocalPath = path
-		m.resetHistory()
-		m.stored = nil
+		m := New(b, s)
+		t.Cleanup(m.Cleanup)
+		m.ready = true
 		m.chat = wacli.Chat{JID: video.ChatJID}
 		m.setFocus(box)
 		m.accept([]wacli.Message{video}, 60)
@@ -212,12 +213,14 @@ func TestDemo(t *testing.T) {
 			t.Skip("ffplay unavailable")
 		}
 		t.Setenv("SDL_AUDIODRIVER", "dummy")
-		m.resetHistory()
-		m.stored = nil
+		m := New(b, s)
+		t.Cleanup(m.Cleanup)
+		m.ready = true
 		m.chat = wacli.Chat{Kind: "dm", JID: voice.ChatJID}
 		m.accept([]wacli.Message{voice}, 60)
 		m.setFocus(box)
-		resize(m, 80, 24)
+		_, initial := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		execute(m, initial)
 		checkFrame(t, m)
 		var h hit
 		for _, a := range m.canvas.hits {

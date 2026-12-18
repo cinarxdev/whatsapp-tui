@@ -283,7 +283,7 @@ func saveAs(src, dir string) (string, error) {
 	}
 }
 func (m *Model) spinner() string {
-	if !m.s.Motion {
+	if !m.enabled("spinner") {
 		return "⠋"
 	}
 	return [...]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}[m.spin%10]
@@ -292,20 +292,21 @@ func (m *Model) animate() {
 	interval := 100 * time.Millisecond
 	switch {
 	case len(m.effects) > 0:
-		interval = 32 * time.Millisecond
+		interval = time.Second / 30
 	case m.video != nil && m.state().Playing:
 		interval = time.Second / 15
 	case m.looping():
 		interval = 75 * time.Millisecond
-	case m.recording() || m.s.Motion && (m.backfilling || m.inFlight > 0 || m.starting.id != ""):
+	case m.recording() || m.enabled("spinner") && (m.backfilling || m.inFlight > 0 || m.starting.id != ""):
 	case m.active.id != "" && (m.state().Playing || m.state().Finished):
 	default:
 		m.ticking = false
 		return
 	}
-	if m.ticking {
+	if m.ticking && m.tickInterval <= interval {
 		return
 	}
+	m.tickInterval = interval
 	m.tickSeq++
 	seq := m.tickSeq
 	m.ticking = true

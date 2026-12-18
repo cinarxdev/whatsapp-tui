@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
@@ -129,6 +130,17 @@ func (m *Model) moveChat(n int) {
 	m.choose(m.filtered[clamp(m.chatIndex()+n, len(m.filtered)-1)], false)
 	m.keepChatVisible()
 }
+func (s *screen) underline(x, y, w int) {
+	if y < 0 || y >= s.h {
+		return
+	}
+	for i, part := range s.rows[y] {
+		left, right := max(0, x-part.x), min(part.w, x+w-part.x)
+		if left < right {
+			s.rows[y][i].s = ansi.Cut(part.s, 0, left) + "\x1b[4m" + ansi.Cut(part.s, left, right) + "\x1b[24m" + ansi.Cut(part.s, right, part.w)
+		}
+	}
+}
 func (m *Model) sidebar() {
 	s, t, l := m.canvas, m.t, m.l
 	w, h := l.side.w, l.side.h
@@ -140,12 +152,30 @@ func (m *Model) sidebar() {
 	}
 	counts := tabCounts(m.chats)
 	end, inline := counts.tabLayout(w)
+	tabProgress := m.progress("tabs", "")
+	var from, to rect
+	tabColor := func(i, x, y int, label, action string) string {
+		matches := func(tab int) bool {
+			return tab == i || action == "moreTabs" && tab >= i && tab != unreadTab
+		}
+		r := rect{x, y, width(label), 1}
+		active := 0.
+		if matches(m.previousTab) {
+			from = r
+			active += 1 - tabProgress
+		}
+		if matches(m.tab) {
+			to = r
+			active += tabProgress
+		}
+		if m.hover.action == action && m.hover.index == i {
+			return t.amber
+		}
+		return blend(t.dim, t.amber, active)
+	}
 	unreadLabel := i18n.T("ui.unreadTab")
 	drawUnread := func(x, y int) int {
-		col := t.dim
-		if m.tab == unreadTab || m.hover.action == "tab" && m.hover.index == unreadTab {
-			col = t.amber
-		}
+		col := tabColor(unreadTab, x, y, unreadLabel, "tab")
 		n := s.tabLabel(x, y, w-x-1, unreadLabel, counts[0], col, t.side, t, m.tab == unreadTab)
 		s.mark(rect{x, y, n, 1}, "tab", "", unreadTab)
 		return n
@@ -160,10 +190,7 @@ func (m *Model) sidebar() {
 		if i == end {
 			label, action, n, selected = i18n.T("ui.more"), "moreTabs", counts.rest(i), m.tab >= i && m.tab != unreadTab
 		}
-		col := t.dim
-		if selected || m.hover.action == action && m.hover.index == i {
-			col = t.amber
-		}
+		col := tabColor(i, x, y, label, action)
 		start := x
 		colors := t
 		colors.green = m.pulse(action, strconv.Itoa(i))
@@ -176,6 +203,9 @@ func (m *Model) sidebar() {
 		if i == 0 && inline {
 			x += drawUnread(x, y) + 2
 		}
+	}
+	if tabProgress < 1 && from.w > 0 && to.w > 0 && from != to {
+		s.underline(interpolate(from.x, to.x, tabProgress), interpolate(from.y, to.y, tabProgress), interpolate(from.w, to.w, tabProgress))
 	}
 	y = l.listY - 2
 	s.fill(rect{1, y, max(0, w-2), 1}, t.field)
@@ -191,21 +221,39 @@ func (m *Model) sidebar() {
 	if w >= 14 {
 		m.button(w-8, y, "Ctrl+K", t.muted, t.field, "quick")
 	}
+	barProgress := m.progress("bar", "")
+	barY := -2
+	if barProgress < 1 {
+		if i := m.chatIndex(); i >= m.first && i < m.listEnd() {
+			barY = l.listY + interpolate(m.previousRow*l.step, (i-m.first)*l.step, barProgress)
+		}
+	}
 	for i, end := m.first, m.listEnd(); i < end; i++ {
 		c := m.filtered[i]
 		y = l.listY + (i-m.first)*l.step
 
 		bg := t.side
 		active := c.JID == m.chat.JID
-		if active || m.hover.id == c.JID {
+		if active {
+			bg = blend(t.side, t.field, barProgress)
+			if barProgress == 1 {
+				barY = y
+			}
+		} else if i-m.first == m.previousRow {
+			bg = blend(t.field, t.side, barProgress)
+		}
+		if m.hover.id == c.JID {
 			bg = t.field
 		}
+		bg = blend(bg, t.green, .14*(1-m.progress("row", c.JID)))
 		s.fill(rect{0, y, w, 2}, bg)
 		s.mark(rect{0, y, w, 2}, "chat", c.JID, i)
-		if active {
-			for j := y; j <= y+1; j++ {
-				s.put(0, j, "▎", t.amber, bg, true)
+		for j := max(y, barY); j < min(y+l.step, barY+2); j++ {
+			fill := bg
+			if j == y+2 {
+				fill = t.side
 			}
+			s.put(0, j, "▎", t.amber, fill, true)
 		}
 		stamp := ""
 		if !c.LastTS.IsZero() {
@@ -267,11 +315,7 @@ func (m *Model) sidebar() {
 		y--
 	}
 	if l.chat.w == 0 && m.notice() != "" {
-		col := t.muted
-		if m.toastErr {
-			col = t.red
-		}
-		s.put(1, y, cut(m.notice(), w-2), col, t.side, false)
+		s.put(1, y, cut(m.notice(), w-2), m.noticeColor(t.side), t.side, false)
 	} else {
 		m.button(2, y, cut(i18n.T("ui.settingsButton"), w-2), t.muted, t.side, "settings")
 		m.button(15, y, cut(i18n.T("ui.helpButton"), w-15), t.muted, t.side, "help")

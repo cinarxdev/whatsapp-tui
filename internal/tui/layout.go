@@ -296,11 +296,23 @@ func (m *Model) View() string {
 				m.photoView()
 			}
 		}
-		if m.popup.kind != "" {
-			s.dim(m.t, s.rect, 0.6*m.progress("panel", ""))
+		if m.popup.kind != "" || m.closing.kind != "" {
+			opacity := m.panelOpacity()
+			s.dim(m.t, s.rect, 0.6*opacity)
 			s.layer = 1
 			s.images = slices.DeleteFunc(s.images, func(i image) bool { return i.layer == 0 })
+			before := len(s.hits)
+			if m.closing.kind != "" {
+				m.popup = m.closing
+			}
 			m.drawPopup()
+			if len(s.hits) > before {
+				s.dim(m.t, s.hits[before].rect, 1-opacity)
+			}
+			if m.closing.kind != "" {
+				m.popup = panel{}
+				s.hits = s.hits[:before]
+			}
 		}
 	}
 	m.frame = s.String()

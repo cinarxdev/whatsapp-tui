@@ -8,52 +8,69 @@ import (
 	"github.com/cinarxdev/whatsapp-tui/internal/settings"
 )
 
+func motionChoice(level settings.MotionLevel) (string, settings.MotionLevel) {
+	switch level {
+	case settings.MotionOff:
+		return i18n.T("ui.off"), settings.MotionLow
+	case settings.MotionLow:
+		return i18n.T("ui.motion.low"), settings.MotionMedium
+	case settings.MotionHigh:
+		return i18n.T("ui.motion.high"), settings.MotionOff
+	default:
+		return i18n.T("ui.motion.medium"), settings.MotionHigh
+	}
+}
+
 func (m *Model) settingsPanel(at int) {
 	p := panel{kind: "settings", title: i18n.T("ui.settings"), pos: at}
-	choices := []struct {
-		label, desc string
-		value       *bool
-	}{
-		{i18n.T("ui.receipts"), i18n.T("ui.receiptsDesc"), &m.s.ReadReceipts},
-		{i18n.T("ui.typingStatus"), i18n.T("ui.typingDesc"), &m.s.TypingStatus},
-		{i18n.T("ui.photos"), i18n.T("ui.photosDesc"), &m.s.AutoPhotos},
-		{i18n.T("ui.autoVoice"), i18n.T("ui.voiceDesc"), &m.s.AutoVoice},
-		{i18n.T("ui.showDetails"), i18n.T("ui.detailsDesc"), &m.s.ShowDetails},
-		{i18n.T("ui.bell"), i18n.T("ui.bellDesc"), &m.s.Bell},
-		{i18n.T("ui.avatars"), i18n.T("ui.avatarsDesc"), &m.s.Avatars},
-		{i18n.T("ui.motion"), i18n.T("ui.motionDesc"), &m.s.Motion},
-		{i18n.T("ui.hints"), i18n.T("ui.hintsDesc"), &m.s.ShowHints},
-		{i18n.T("ui.notify"), i18n.T("ui.notifyDesc"), &m.s.Notify},
-		{i18n.T("ui.notifyPreview"), i18n.T("ui.previewDesc"), &m.s.NotifyPreview},
-	}
-	for i, c := range choices {
+	toggle := func(label, desc string, setting *bool) {
+		i := len(p.items)
 		value := i18n.T("ui.off")
-		if *c.value {
+		if *setting {
 			value = i18n.T("ui.on")
 		}
-		p.items = append(p.items, item{label: c.label, desc: c.desc, right: value, run: func(m *Model) {
-			if c.value == &m.s.TypingStatus && m.s.TypingStatus {
+		p.items = append(p.items, item{label: i18n.T(label), desc: i18n.T(desc), right: value, run: func(m *Model) {
+			if setting == &m.s.TypingStatus && m.s.TypingStatus {
 				m.endTyping()
 			}
-			*c.value = !*c.value
-			if c.value == &m.s.ShowDetails {
+			*setting = !*setting
+			if setting == &m.s.ShowDetails {
 				m.details = m.s.ShowDetails
 			}
 			m.save()
 			m.settingsPanel(i)
 		}})
 	}
+	toggle("ui.receipts", "ui.receiptsDesc", &m.s.ReadReceipts)
+	toggle("ui.typingStatus", "ui.typingDesc", &m.s.TypingStatus)
+	toggle("ui.photos", "ui.photosDesc", &m.s.AutoPhotos)
+	toggle("ui.autoVoice", "ui.voiceDesc", &m.s.AutoVoice)
+	toggle("ui.showDetails", "ui.detailsDesc", &m.s.ShowDetails)
+	toggle("ui.bell", "ui.bellDesc", &m.s.Bell)
+	toggle("ui.avatars", "ui.avatarsDesc", &m.s.Avatars)
+	motionRow := len(p.items)
+	label, next := motionChoice(m.s.Motion)
+	p.items = append(p.items, item{label: i18n.T("ui.motion"), desc: i18n.T("ui.motionDesc"), right: label, run: func(m *Model) {
+		m.s.Motion = next
+		m.save()
+		m.settingsPanel(motionRow)
+	}})
+	toggle("ui.hints", "ui.hintsDesc", &m.s.ShowHints)
+	toggle("ui.notify", "ui.notifyDesc", &m.s.Notify)
+	toggle("ui.notifyPreview", "ui.previewDesc", &m.s.NotifyPreview)
+	languageRow := len(p.items)
 	p.items = append(p.items, item{label: i18n.T("ui.language"), right: m.languageName(), run: func(m *Model) {
 		m.cycleLanguage(1)
 		m.save()
-		m.settingsPanel(len(choices))
+		m.settingsPanel(languageRow)
 	}})
+	themeRow := len(p.items)
 	p.items = append(p.items, item{label: i18n.T("ui.theme"), right: themeName(m.s.Theme), desc: i18n.T("ui.themeDesc"), run: func(m *Model) {
 		m.s.Theme = nextTheme(m.s.Theme)
 		m.t = palette(m.s.Theme)
 		clear(m.cache)
 		m.save()
-		m.settingsPanel(len(choices) + 1)
+		m.settingsPanel(themeRow)
 	}})
 	dir := m.s.DownloadFolder
 	if dir == "" {

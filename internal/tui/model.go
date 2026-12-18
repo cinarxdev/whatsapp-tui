@@ -44,6 +44,11 @@ type Model struct {
 	now                 time.Time
 	clock               func() time.Time
 	effects             map[effect]transition
+	closing             panel
+	closeOpacity        float64
+	clearing            string
+	previousTab         int
+	previousRow         int
 	unchanged           bool
 	stored              []wacli.Message
 	toast               string
@@ -93,9 +98,10 @@ type Model struct {
 	popup       panel
 	playback
 	avatars
-	ticking bool
-	tickSeq int
-	spin    int
+	ticking      bool
+	tickInterval time.Duration
+	tickSeq      int
+	spin         int
 }
 
 type Picture struct {
@@ -156,17 +162,28 @@ func (m *Model) after(d time.Duration, fn change) {
 }
 func (m *Model) notify(s string, bad bool) {
 	m.toast, m.toastErr = single(s), bad
+	delete(m.effects, effect{"toastOut", ""})
+	if m.ready {
+		m.startEffect("toastIn", "", 140)
+	}
 	m.toastSeq++
 	n := m.toastSeq
 	d := 3 * time.Second
 	if bad {
 		d *= 2
 	}
-	m.after(d, func(m *Model) {
-		if m.toastSeq == n {
-			m.toast = ""
-		}
-	})
+	m.after(d, func(m *Model) { m.expireToast(n) })
+}
+func (m *Model) expireToast(seq int) {
+	if m.toastSeq != seq || m.toast == "" {
+		m.unchanged = true
+		return
+	}
+	if m.ready && m.enabled("toastOut") {
+		m.startEffect("toastOut", "", 160)
+	} else {
+		m.toast = ""
+	}
 }
 func (m *Model) notice() string {
 	if m.backfilling {
@@ -186,7 +203,7 @@ func (m *Model) invalidate() { m.canvas = nil }
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	oldFiles, oldEdit := len(m.files), m.edit.ID
 	oldText, oldCursor, oldFocus, oldChat := m.input, m.cursor, m.focus, m.chat.JID
-	previousPanel := m.popup.kind
+	previousPanel, oldTab, oldSelected := m.popup, m.tab, m.selected
 	m.unchanged = false
 	switch v := msg.(type) {
 	case change:
@@ -226,18 +243,34 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if oldChat == m.chat.JID && oldText != m.input {
+		if m.input != "" && m.clearing != "" {
+			m.clearing = ""
+			delete(m.effects, effect{"composer", ""})
+		}
 		m.trackDraft()
 	}
 	if oldFiles != len(m.files) || oldEdit != m.edit.ID || m.input != oldText || m.cursor != oldCursor || oldFocus != m.focus || oldChat != m.chat.JID {
 		m.updateCompletions()
 	}
 	if !m.unchanged && m.ready && m.w > 0 && m.h > 0 {
-		if m.popup.kind != "" && previousPanel != m.popup.kind {
-			m.startEffect("panel", "", 180)
-		}
 		m.now = m.clock()
+		if previousPanel.kind != m.popup.kind {
+			m.panelTransition(previousPanel)
+		}
+		if oldTab != m.tab {
+			m.previousTab = oldTab
+			m.startEffect("tabs", "", 180)
+		}
 		m.pruneEffects()
 		m.reflow()
+		if oldChat == m.chat.JID && oldSelected != m.selected {
+			if oldSelected != "" {
+				m.startEffect("deselect", oldSelected, 150)
+			}
+			if m.selected != "" {
+				m.startEffect("select", m.selected, 150)
+			}
+		}
 		m.visibleMedia()
 		m.visibleAvatars()
 		if m.popup.kind == "info" {

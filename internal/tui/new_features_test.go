@@ -379,7 +379,7 @@ func TestWelcomeAndLanguage(t *testing.T) {
 	isolateConfig(t)
 	defer i18n.Set("tr")
 	prefs := settings.Default()
-	prefs.Motion = false
+	prefs.Motion = settings.MotionOff
 	m := New(&fake{}, prefs)
 	t.Cleanup(m.Cleanup)
 	resize(m, 80, 24)

@@ -167,6 +167,9 @@ func (m *Model) editKey(k tea.KeyMsg) {
 			return
 		}
 		if key == "end" {
+			if m.input == "" && m.enabled("scroll") {
+				m.jumpLatest()
+			}
 			m.cursor = l.start + len(l.text)
 			return
 		}

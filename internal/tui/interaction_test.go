@@ -183,7 +183,7 @@ func TestFailedDownloadSurvivesRefresh(t *testing.T) {
 	m.accept(f.rows, page)
 	press(m, tea.KeyEnter)
 	press(m, tea.KeyUp)
-	m.s.Motion = true
+	m.s.Motion = settings.MotionMedium
 	batch := press(m, tea.KeyEnter)().(tea.BatchMsg)
 	m.Update(batch[0]())
 	v.Edited = true
@@ -208,10 +208,10 @@ func TestSettings(t *testing.T) {
 		t.Skip("no isolated settings path")
 	}
 	m, _ := create(t, 5)
-	if !settings.Default().Motion || !m.s.Avatars {
+	if settings.Default().Motion != settings.MotionMedium || !m.s.Avatars {
 		t.Fatal("new settings should default to enabled")
 	}
-	m.s.Motion = true
+	m.s.Motion = settings.MotionMedium
 	execute(m, press(m, tea.KeyF2))
 	execute(m, press(m, tea.KeySpace))
 	if m.s.ReadReceipts || m.popup.kind != "settings" {
@@ -229,7 +229,7 @@ func TestSettings(t *testing.T) {
 			break
 		}
 	}
-	for _, label := range []string{"Profil fotoğrafları", "Animasyonlar"} {
+	for _, label := range []string{"Profil fotoğrafları", "Animasyonlar", "Animasyonlar"} {
 		for _, h := range m.canvasHits() {
 			if h.action == "option" && m.popup.items[h.index].label == label {
 				execute(m, click(m, h.x, h.y))
@@ -238,7 +238,7 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	saved := settings.Load()
-	if saved.Avatars || saved.Motion || m.ticking {
+	if saved.Avatars || saved.Motion != settings.MotionOff || m.ticking {
 		t.Fatal("settings were not disabled")
 	}
 	if saved != m.s || saved.Theme != "acik" || saved.ReadReceipts {

@@ -52,7 +52,7 @@ This is a personal project. It is not made by, affiliated with or endorsed by Wh
 **Everything else**
 - Read receipts go out only when you open a chat on purpose. Moving through the list with the arrow keys never marks anything as read. Turn read receipts off in the settings
 - Desktop notifications for new messages while the terminal is in the background
-- Eight themes: dark, black, light, Dracula, Catppuccin, Tokyo Night, Nord and Gruvbox (`F2` → Theme). Short animations you can turn off
+- Eight themes: dark, black, light, Dracula, Catppuccin, Tokyo Night, Nord and Gruvbox (`F2` → Theme). Four animation levels: Off, Low, Medium and High (`F2` → Animations)
 - `Ctrl+K` finds any chat or command
 
 <table>

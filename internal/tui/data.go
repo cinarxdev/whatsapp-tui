@@ -135,6 +135,7 @@ func (m *Model) event(e wacli.SyncEvent) {
 		clear(m.pictures)
 		clear(m.info)
 		clear(m.effects)
+		m.closing, m.clearing = panel{}, ""
 		clear(m.presence)
 		m.chatsLoaded = false
 		clear(m.notified)
@@ -216,6 +217,9 @@ func (m *Model) loadChats() {
 			ring := false
 			for _, c := range chats {
 				prev := old[c.JID]
+				if !initial && (c.LastTS.After(prev.LastTS) || c.LastPreview != prev.LastPreview || unreadMessages(c) > unreadMessages(prev)) {
+					m.startEffect("row", c.JID, 240)
+				}
 				if len(old) > 0 && unreadMessages(c) > unreadMessages(prev) {
 					m.startEffect("badge", c.JID, 240)
 				}
@@ -238,7 +242,7 @@ func (m *Model) loadChats() {
 			if ring && m.s.Bell {
 				m.queue(ringBell)
 			}
-			if len(old) > 0 && m.s.Motion {
+			if len(old) > 0 && m.enabled("tab") {
 				m.tabEffects(tabCounts(m.chats), tabCounts(chats))
 			}
 			m.chats = slices.Clone(chats)
@@ -316,8 +320,8 @@ func (m *Model) accept(rows []wacli.Message, n int) {
 	if m.active.id != "" && !slices.ContainsFunc(rows, func(v wacli.Message) bool { return v.ID == m.active.id && !v.Revoked }) {
 		m.stopPlaying()
 	}
-	if !m.loaded && m.opened && len(rows) > 0 {
-		m.startEffect("open", "", 150)
+	if !m.loaded && (m.opened || m.sidebarWidth() < m.w) {
+		m.startEffect("open", "", 180)
 	}
 	m.stored = slices.Clone(rows)
 	m.settle()
@@ -350,9 +354,15 @@ func (m *Model) combine() {
 }
 func (m *Model) choose(c wacli.Chat, open bool) {
 	if m.chat.JID != c.JID {
+		if i := m.chatIndex(); i >= m.first && i < m.listEnd() && c.JID != "" {
+			m.previousRow = i - m.first
+			m.startEffect("bar", "", 160)
+		}
 		delete(m.effects, effect{"open", ""})
 		delete(m.effects, effect{"composer", ""})
 		delete(m.effects, effect{"latest", ""})
+		delete(m.effects, effect{"scroll", ""})
+		m.clearing = ""
 		m.endTyping()
 		m.stopPlaying()
 		m.cancelRecord()
@@ -362,6 +372,9 @@ func (m *Model) choose(c wacli.Chat, open bool) {
 		m.lastClick = hit{}
 		m.draft = m.drafts[c.JID]
 		m.chat = c
+		if c.JID != "" && (open || m.sidebarWidth() < m.w) {
+			m.startEffect("header", "", 180)
+		}
 		if !open && m.focus != list {
 			m.setFocus(list)
 		}
@@ -377,10 +390,11 @@ func (m *Model) choose(c wacli.Chat, open bool) {
 	if !open || c.JID == "" {
 		return
 	}
-	if !m.opened && m.loaded && len(m.messages) > 0 {
-		m.startEffect("open", "", 150)
-	}
 	if !m.opened {
+		m.startEffect("header", "", 180)
+		if m.loaded {
+			m.startEffect("open", "", 180)
+		}
 		m.unreadID = ""
 		m.openUnread = m.chat.UnreadCount
 		m.follow = true

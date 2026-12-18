@@ -241,7 +241,7 @@ func TestPictureRetriesAfterTimeout(t *testing.T) {
 	f := &fake{chats: []wacli.Chat{{JID: "one", Kind: "dm", Name: "Bir"}}}
 	b := &slowPictures{fake: f}
 	s := settings.Default()
-	s.Avatars, s.Motion = true, false
+	s.Avatars, s.Motion = true, settings.MotionOff
 	m := New(b, s)
 	m.hinted = true
 	t.Cleanup(m.Cleanup)

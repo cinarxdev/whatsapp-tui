@@ -10,9 +10,6 @@ import (
 func (m *Model) composer() {
 	s, l, t := m.canvas, m.l, m.t
 	r := l.box
-	if m.input == "" && !m.recording() {
-		t.field = blend(t.base, t.field, m.progress("composer", ""))
-	}
 	s.fill(r, t.field)
 	y := r.y
 	if m.h >= 30 {
@@ -27,14 +24,17 @@ func (m *Model) composer() {
 		at := m.cursorLine(lines)
 		first := max(0, at-5)
 		x := r.x + 5
-		if m.input == "" {
+		clearing := m.input == "" && m.clearing != "" && m.progress("composer", "") < 1
+		if clearing {
+			s.put(x, y, cut(m.clearing, r.w-13), blend(t.text, t.field, m.progress("composer", "")), t.field, false)
+		} else if m.input == "" {
 			s.put(x+1, y, cut(i18n.T("ui.placeholder"), r.w-15), t.dim, t.field, false)
 		}
 		for i := first; i < min(len(lines), first+6); i++ {
 			line, sy := lines[i], y+i-first
 			s.put(x, sy, cut(line.text, r.w-13), t.text, t.field, false)
 			s.mark(rect{x, sy, r.w - 13, 1}, "cursor", "", i)
-			if m.focus == box && i == at && m.popup.kind == "" && m.photo == "" {
+			if !clearing && m.focus == box && i == at && m.popup.kind == "" && m.photo == "" {
 				pos := width(m.input[line.start:m.cursor])
 				cur := m.input[m.cursor:next(m.input, m.cursor)]
 				if cur == "" || cur == "\n" {
@@ -54,10 +54,7 @@ func (m *Model) composer() {
 	}
 	x := l.chat.x + 2
 	if m.notice() != "" {
-		color := t.muted
-		if m.toastErr {
-			color = t.red
-		}
+		color := m.noticeColor(t.base)
 		notice := m.notice()
 		if width(notice) > l.chat.w-3 && width(notice) <= m.w-24 {
 			x = min(x, m.w-width(notice))

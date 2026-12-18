@@ -72,8 +72,13 @@ func (m *Model) enqueue(to string, v wacli.Message, send work) {
 				o.known[s.ID] = s.FromMe
 			}
 		}
-		m.startEffect("send", v.ID, 200)
-		m.startEffect("composer", "", 150)
+		delete(m.effects, effect{"scroll", ""})
+		m.startEffect("send", v.ID, 240)
+		if m.input != "" && m.enabled("composer") {
+			lines := m.inputLines()
+			m.clearing = lines[m.cursorLine(lines)].text
+			m.startEffect("composer", "", 130)
+		}
 		m.follow = true
 		m.combine()
 	}

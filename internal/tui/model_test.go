@@ -121,7 +121,7 @@ func create(t testing.TB, n int) (*Model, *fake) {
 		f.rows = append(f.rows, wacli.Message{ID: fmt.Sprintf("id%d", i), Text: fmt.Sprintf("Satır %d", i), FromMe: i%2 == 0, Timestamp: base.Add(time.Duration(i-n) * time.Minute)})
 	}
 	s := settings.Default()
-	s.Motion = false
+	s.Motion = settings.MotionOff
 	s.AutoPhotos = false
 	s.TypingStatus = false
 	s.Notify = false

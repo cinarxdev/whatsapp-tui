@@ -48,6 +48,7 @@ func (m *Model) chatView() {
 		status = typing
 	}
 	s.put(x, y, cut(status, right-x), t.muted, t.base, false)
+	s.dim(t, rect{v.x, 0, v.w, v.y}, 1-m.progress("header", ""))
 	if !m.loaded {
 		s.center(v, v.y+v.h/2, i18n.T("ui.loadingMessages"), t.muted, t.base)
 	}
