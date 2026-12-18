@@ -257,7 +257,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if !m.unchanged && m.ready && m.w > 0 && m.h > 0 {
 		m.now = m.clock()
-		if previousPanel.kind != m.popup.kind {
+		if previousPanel.kind != m.popup.kind || m.popup.kind == "info" && previousPanel.scope != m.popup.scope {
 			m.panelTransition(previousPanel)
 		}
 		if oldTab != m.tab {
@@ -274,12 +274,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.startEffect("select", m.selected, 150)
 			}
 		}
-		m.visibleMedia()
-		m.visibleAvatars()
 		if m.popup.kind == "info" {
-			_, _, count := m.profileLayout()
-			m.popup.pos = clamp(m.popup.pos, len(m.popup.items)-count)
+			m.prepareProfile()
+		} else {
+			m.visibleMedia()
 		}
+		m.visibleAvatars()
 		m.animate()
 	}
 	if !m.unchanged {

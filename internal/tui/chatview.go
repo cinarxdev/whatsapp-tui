@@ -11,6 +11,7 @@ func (m *Model) chatView() {
 	}
 
 	y := v.y / 2
+	s.mark(rect{v.x, y, v.w, 1}, "info", "", 0)
 	right := v.right() - 2
 	x := v.x + 2
 	if v.w >= 20 {

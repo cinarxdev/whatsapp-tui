@@ -10,6 +10,10 @@ import (
 
 func (m *Model) key(k tea.KeyMsg) {
 	key := k.String()
+	if m.popup.kind == "info" && key != "f1" && key != "f2" && key != "ctrl+k" {
+		m.profileKey(key)
+		return
+	}
 	if m.popup.input() && k.Type == tea.KeyRunes && !k.Alt {
 		m.panelKey(k)
 		return
@@ -95,6 +99,10 @@ func (m *Model) key(k tea.KeyMsg) {
 		case "o", "s":
 			m.act(key)
 		}
+		return
+	}
+	if key == "alt+b" {
+		m.fetchInfo(true)
 		return
 	}
 	if key == "alt+up" || key == "alt+down" {

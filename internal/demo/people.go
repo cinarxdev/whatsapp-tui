@@ -25,6 +25,7 @@ const (
 func (a *account) fill(media files) {
 	now := time.Now()
 	a.people = map[string]string{deniz: "Deniz Aksoy", ece: "Ece Yıldız", mert: "Mert Can", selin: "Selin Kaya", anne: l("Annem", "Mom"), uzun: l("Abdurrahman Cemalettin Karahasanoğlu (Muhasebe)", "Abdurrahman Cemalettin Karahasanoğlu (Accounting)"), arsiv: l("Eski Ev Sahibi", "Old Landlord"), yogun: "Kerem"}
+	a.people[self] = i18n.T("core.you")
 	chat := func(jid, kind, name string) *wacli.Chat {
 		c := &wacli.Chat{JID: jid, Kind: kind, Name: name}
 		a.chats = append(a.chats, c)
@@ -65,6 +66,8 @@ func (a *account) fill(media files) {
 	file(ekip, deniz, 47, wacli.MediaDocument, "", media.document, l("Sunum son hali.pdf", "Final deck.pdf"))
 	file(ekip, ece, 44, wacli.MediaAudio, "", media.voice, "")
 	photo := file(ekip, "", 36, wacli.MediaImage, l("Prova akşamından", "From the rehearsal"), media.photo, "")
+	a.find(ekip, photo).Starred = true
+
 	react(ekip, photo, deniz, "❤️", mert, "😂", ece, "❤️")
 	a.detail[photo] = wacli.Detail{ReadBy: []wacli.Receipt{
 		{Name: "Deniz Aksoy", JID: deniz, At: at(35)}, {Name: "Mert Can", JID: mert, At: at(34)},
@@ -85,6 +88,11 @@ func (a *account) fill(media files) {
 	in(ekip, mert, 5, l("Kahveler benden ☕", "Coffee is on me ☕"))
 	a.chat(ekip).Unread, a.chat(ekip).UnreadCount = true, 3
 
+	a.find(deniz, in(deniz, deniz, 21000, "https://example.com/aksoy")).Starred = true
+	file(deniz, deniz, 20995, wacli.MediaDocument, "", media.document, l("Portfolyo.pdf", "Portfolio.pdf"))
+	for _, minutes := range []int{20990, 3000, 185} {
+		file(deniz, deniz, minutes, wacli.MediaImage, l("Sahil", "The coast"), media.photo, "")
+	}
 	in(deniz, deniz, 95, l("Akşam müsait misin?", "Free tonight?"))
 	out(deniz, 93, l("8'den sonra evdeyim", "I'm home after 8"), wacli.TickRead)
 	file(deniz, deniz, 60, wacli.MediaAudio, "", media.short, "")

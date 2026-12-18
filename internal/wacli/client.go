@@ -24,8 +24,9 @@ type Client struct {
 	bin    string
 	global []string
 
-	mu    sync.Mutex
-	store *store
+	mu       sync.Mutex
+	store    *store
+	profiles map[string]json.RawMessage
 }
 
 type Options struct {
@@ -211,6 +212,8 @@ func kindOf(jid string) string {
 	switch {
 	case strings.HasSuffix(jid, "@g.us"):
 		return "group"
+	case strings.HasSuffix(jid, "@broadcast"):
+		return "broadcast"
 	case strings.HasSuffix(jid, "@newsletter"):
 		return "channel"
 	}
@@ -407,19 +410,34 @@ func (c *Client) MessageDetail(ctx context.Context, chatJID, msgID string) (Deta
 }
 
 func (c *Client) SearchMessages(ctx context.Context, query, chatJID string, limit int) ([]Message, error) {
-	args := []string{"messages", "search", "--limit", strconv.Itoa(limit)}
-	if chatJID != "" {
-		args = append(args, "--chat", chatJID)
-	}
-	return c.messageList(ctx, append(args, "--", query)...)
+	return c.scopedMessages(ctx, chatJID, limit, "search", "--", query)
 }
 
 func (c *Client) ListStarred(ctx context.Context, chatJID string, limit int) ([]Message, error) {
-	args := []string{"messages", "starred", "--limit", strconv.Itoa(limit)}
-	if chatJID != "" {
-		args = append(args, "--chat", chatJID)
+	return c.scopedMessages(ctx, chatJID, limit, "starred")
+}
+
+func (c *Client) scopedMessages(ctx context.Context, chatJID string, limit int, command string, extra ...string) ([]Message, error) {
+	fetch := func(jid string) ([]Message, error) {
+		args := []string{"messages", command, "--limit", strconv.Itoa(limit)}
+		if jid != "" {
+			args = append(args, "--chat", jid)
+		}
+		return c.messageList(ctx, append(args, extra...)...)
 	}
-	return c.messageList(ctx, args...)
+	rows, err := fetch(chatJID)
+	alt := c.extras().alternate(chatJID)
+	if alt == "" {
+		return rows, err
+	}
+	more, otherErr := fetch(alt)
+	if err != nil && otherErr != nil {
+		return nil, err
+	}
+	rows = append(rows, more...)
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Timestamp.After(rows[j].Timestamp) })
+	rows = slices.CompactFunc(rows, func(a, b Message) bool { return a.ID == b.ID })
+	return rows[:min(len(rows), max(0, limit))], nil
 }
 
 func (c *Client) messageList(ctx context.Context, args ...string) ([]Message, error) {
@@ -460,43 +478,6 @@ func (c *Client) ListCalls(ctx context.Context, limit int) ([]CallEvent, error) 
 		})
 	}
 	return out, nil
-}
-
-func (c *Client) ChatInfo(ctx context.Context, jid, kind string) (ChatInfo, error) {
-	info := ChatInfo{JID: jid, Kind: kind}
-	s := c.extras()
-	if s != nil {
-		info.Messages = s.count(ctx, `SELECT COUNT(*) FROM messages WHERE chat_jid = ? AND COALESCE(reaction_to_id,'') = ''`, jid)
-	}
-	if kind != "group" {
-		info.Name = s.display(jid, "")
-		if strings.HasSuffix(jid, "@s.whatsapp.net") {
-			info.Phone = FormatPhone(jid)
-		}
-		return info, nil
-	}
-	if s == nil {
-		return info, errors.New(i18n.T("core.no_db_group"))
-	}
-	if info.Members = s.members(ctx, jid); len(info.Members) == 0 {
-		if err := c.do(ctx, "groups", "info", "--jid", jid); err != nil {
-			return info, err
-		}
-		info.Members = s.members(ctx, jid)
-	}
-	var created int64
-	_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(name,''), COALESCE(created_ts,0) FROM groups WHERE jid = ?`, jid).Scan(&info.Name, &created)
-	if created > 0 {
-		info.Created = time.Unix(created, 0)
-	}
-	sort.SliceStable(info.Members, func(i, j int) bool {
-		a, b := info.Members[i], info.Members[j]
-		if a.Admin != b.Admin {
-			return a.Admin
-		}
-		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
-	})
-	return info, nil
 }
 
 func reply(args []string, id, sender string) []string {

@@ -34,6 +34,7 @@ This is a personal project. It is not made by, affiliated with or endorsed by Wh
 **Chats**
 - Chat list with unread counts on every tab (All, Unread, Contacts, Groups, Channels, Archived; the ones that don't fit go under More), pinned and muted chats, drafts
 - Profile pictures in the list, the chat header and next to group messages. Terminals that support Sixel (Windows Terminal 1.22+, WezTerm, foot, iTerm2) show real pictures; others get a block-character version
+- Profile pages: common groups, shared media, starred messages, calls, status and details
 - Search inside a chat or across all chats, starred messages, call history
 - Jump to the first unread message, or to the next chat with unread messages
 

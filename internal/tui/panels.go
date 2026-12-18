@@ -138,7 +138,7 @@ func (m *Model) drawPopup() {
 	}
 	if len(options) == 0 {
 		label := i18n.T("ui.noResults")
-		if p.kind == "calls" || p.kind == "stars" {
+		if p.kind == "calls" || p.kind == "stars" || p.kind == "shared" {
 			label = i18n.T("ui.loading")
 		}
 		if p.kind == "search" && p.query == "" {

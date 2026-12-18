@@ -22,6 +22,9 @@ type panel struct {
 	items, initial            []item
 	profileError, react       bool
 	profileKind               string
+	parent                    *panel
+	scroll                    int
+	page                      profilePage
 	pos, x, y                 int
 }
 

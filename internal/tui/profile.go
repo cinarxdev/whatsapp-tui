@@ -2,18 +2,38 @@ package tui
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"time"
 
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
 
-func (m *Model) openProfile(jid, name, kind string) {
-	m.show(panel{kind: "info", scope: jid, title: display(name, jid), profileKind: kind})
-	m.profileMembers(m.info[jid])
-	m.loadInfo(jid, kind)
+type stagedProfile interface {
+	LocalChatInfo(context.Context, string, string) (wacli.ChatInfo, error)
+	LiveChatInfo(context.Context, wacli.ChatInfo) wacli.ChatInfo
 }
+
+func localInfo(b wacli.Backend, ctx context.Context, jid, kind string) (wacli.ChatInfo, error) {
+	if client, ok := b.(stagedProfile); ok {
+		return client.LocalChatInfo(ctx, jid, kind)
+	}
+	return b.ChatInfo(ctx, jid, kind)
+}
+
+func (m *Model) openProfile(jid, name, kind string) {
+	p := panel{kind: "info", scope: jid, title: display(name, jid), profileKind: kind}
+	if m.popup.kind == "info" && m.popup.profileKind == "group" && kind == "dm" {
+		parent := m.popup
+		p.parent = &parent
+	}
+	m.show(p)
+	m.loadInfo(jid, kind)
+	if kind == "dm" && m.presence[jid].online == "" {
+		b := m.b
+		m.run(func(ctx context.Context) change { _ = b.SubscribePresence(ctx, jid); return nil })
+	}
+}
+
 func (m *Model) loadInfo(jid, kind string) {
 	if m.loadingInfo[jid] {
 		return
@@ -21,125 +41,217 @@ func (m *Model) loadInfo(jid, kind string) {
 	m.loadingInfo[jid] = true
 	b := m.b
 	m.run(func(ctx context.Context) change {
-		info, err := b.ChatInfo(ctx, jid, kind)
+		info, err := localInfo(b, ctx, jid, kind)
 		return func(m *Model) {
 			delete(m.loadingInfo, jid)
-			if err != nil && m.popup.kind == "info" && m.popup.scope == jid {
-				m.popup.profileError = true
-			}
-			if err == nil {
-				m.info[jid] = info
-				if jid == m.chat.JID && len(info.Members) > 0 {
-					m.updateCompletions()
+			show := m.popup.kind == "info" && m.popup.scope == jid
+			if err != nil {
+				if show {
+					m.popup.profileError = true
 				}
-				if m.popup.kind == "info" && m.popup.scope == jid {
-					m.profileMembers(info)
-				}
+				return
 			}
+			if !m.ready {
+				return
+			}
+			m.info[jid] = info
+			if jid == m.chat.JID && len(info.Members) > 0 {
+				m.updateCompletions()
+			}
+			client, ok := b.(stagedProfile)
+			if !show || !ok || kind != "dm" && kind != "group" {
+				return
+			}
+			m.loadingInfo[jid] = true
+			m.run(func(ctx context.Context) change {
+				full := client.LiveChatInfo(ctx, info)
+				return func(m *Model) {
+					delete(m.loadingInfo, jid)
+					if current, ok := m.info[jid]; ok {
+						current.About, current.BusinessName, current.Business = full.About, full.BusinessName, full.Business
+						current.Calls, current.LastCall = full.Calls, full.LastCall
+						m.info[jid] = current
+					}
+				}
+			})
 		}
 	})
 }
-func (m *Model) profileMembers(info wacli.ChatInfo) {
-	p := &m.popup
-	p.items = nil
-	if info.Name != "" {
-		p.title = display(info.Name, p.scope)
-	}
-	for _, u := range info.Members {
-		label := display(u.Name, u.JID)
-		if u.Admin {
-			label += "  " + i18n.T("ui.admin")
-		}
-		p.items = append(p.items, item{label: label})
-	}
-}
+
 func (m *Model) profileArea() rect {
 	if m.l.chat.w == 0 {
 		return m.l.side
 	}
 	return m.l.chat
 }
+
 func (m *Model) profilePictureRect() rect {
 	r := m.profileArea()
-	rows := min((r.w-4)/2, r.h-6-min(4, len(m.popup.items)))
-	if !m.s.Avatars || rows < 2 {
+	h := min(14, r.h/4, (r.w-4)/2)
+	if !m.s.Avatars || h < 2 {
 		return rect{}
 	}
-	if p := m.pictures[pictureID{m.popup.scope, true}]; p != nil && !p.busy && p.frame.Cols == 0 {
-		rows = min(3, rows)
+	if pic := m.pictures[pictureID{m.popup.scope, true}]; pic != nil && !pic.busy && pic.frame.Cols == 0 {
+		h = min(h, 3)
 	}
-	return rect{r.x + r.w/2 - rows, 2, rows * 2, rows}
+	return rect{r.x + r.w/2 - h, 1 - m.popup.scroll, 2 * h, h}
 }
-func (m *Model) profileLayout() (a rect, height, count int) {
-	p, r := m.popup, m.profileArea()
-	a = m.profilePictureRect()
-	if pic := m.pictures[pictureID{p.scope, true}]; a.h > 3 && (pic == nil || pic.busy) {
-		a.x, a.w, a.h = r.x+r.w/2-3, 6, 3
-	}
-	height = a.h + 2
-	if a.h > 0 {
-		height++
-	}
-	if !m.info[p.scope].Created.IsZero() {
-		height++
-	}
-	count = min(len(p.items), max(0, r.h-height-2))
-	return
-}
-func (m *Model) drawProfile() {
-	s, t, p, r := m.canvas, m.t, m.popup, m.profileArea()
-	a, height, count := m.profileLayout()
-	s.fill(r, t.base)
+
+func (m *Model) profileChat() wacli.Chat {
+	p := m.popup
 	info, known := m.info[p.scope]
-	subtitle := ""
-	if p.profileKind == "dm" {
-		subtitle = single(info.Phone)
-		if subtitle == "" && strings.HasSuffix(p.scope, "@s.whatsapp.net") {
-			subtitle = single(wacli.FormatPhone(p.scope))
-		}
+	c := wacli.Chat{JID: p.scope, Kind: p.profileKind, Name: p.title}
+	if m.chat.JID == p.scope {
+		c = m.chat
 	}
-	if p.profileError && !known && subtitle == "" {
-		subtitle = i18n.T("ui.infoFailed")
+	for _, v := range m.chats {
+		if v.JID == p.scope {
+			c = v
+			break
+		}
+		if info.AlternateJID != "" && v.JID == info.AlternateJID {
+			c = v
+		}
 	}
 	if known {
-		if p.profileKind == "group" {
-			subtitle = plural("ui.members", len(p.items))
+		c.Pinned, c.Archived, c.Muted = info.Pinned, info.Archived, info.Muted
+		if info.Name != "" {
+			c.Name = info.Name
 		}
-		if subtitle != "" {
-			subtitle += "   "
+	}
+	return c
+}
+
+func (m *Model) backProfile() {
+	if p := m.popup.parent; p != nil {
+		m.popup = *p
+	} else {
+		m.popup = panel{}
+	}
+}
+
+func (m *Model) profileKey(key string) {
+	p := &m.popup
+	switch key {
+	case "esc", "backspace", "ctrl+h":
+		m.backProfile()
+	case "home":
+		p.scroll, p.pos = 0, 0
+	case "end":
+		p.scroll = p.page.bottom()
+		p.pos = len(p.page.actions) - 1
+	case "pgup", "pgdown":
+		d := max(1, p.page.h-2)
+		if key == "pgup" {
+			d = -d
 		}
-		subtitle += plural("ui.messages", info.Messages)
+		m.scrollProfile(d)
+	case "up", "left", "down", "right":
+		d := 1
+		if key == "up" || key == "left" {
+			d = -1
+		}
+		current := p.page.actions[p.pos]
+		if current.end() <= p.scroll || current.y >= p.scroll+p.page.h {
+			m.scrollProfile(d)
+			return
+		}
+		next := p.pos + d
+		if next < 0 || next >= len(p.page.actions) {
+			m.scrollProfile(d)
+			return
+		}
+		row := p.page.actions[next]
+		if row.y >= p.scroll+p.page.h+1 || row.end() <= p.scroll-1 {
+			m.scrollProfile(d * max(1, p.page.h-2))
+			return
+		}
+		p.pos = next
+		p.scroll = max(0, min(row.y, max(p.scroll, row.end()-p.page.h)))
+	case "enter", " ":
+		if row := p.page.actions[p.pos]; row.end() > p.scroll && row.y < p.scroll+p.page.h {
+			m.profileAction(p.pos)
+		}
+	case "ctrl+f":
+		m.search(m.profileChat().JID, "")
+	case "alt+m", "alt+s":
+		m.toggleProfile(chatKeys[key])
+	default:
+		for i, row := range p.page.actions {
+			if row.key != "" && row.key == key {
+				m.profileAction(i)
+				return
+			}
+		}
 	}
-	created := ""
-	if !info.Created.IsZero() {
-		created = i18n.T("ui.created", day(info.Created, m.now, false))
+}
+
+func (m *Model) scrollProfile(delta int) {
+	p := &m.popup
+	p.scroll = clamp(p.scroll+delta, p.page.bottom())
+	first, last := -1, -1
+	for i, row := range p.page.actions {
+		if row.end() > p.scroll && row.y < p.scroll+p.page.h {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
 	}
-	y := max(1, (r.h-height-count)/2)
-	if count == len(p.items) || y+height+count < r.h-1 {
-		y += m.panelShift()
+	if first >= 0 {
+		p.pos = max(first, min(last, p.pos))
 	}
-	inner := rect{r.x + 2, y, max(1, r.w-4), height + count}
-	s.mark(r, "outside", "", 0)
-	m.button(r.right()-3, 0, "×", t.muted, t.base, "dismiss")
-	if a.h > 0 {
-		a.y = y
-		s.mark(a, "panel", "", 0)
-		m.avatar(a, r, p.scope, p.title, true)
-		y += a.h + 1
+}
+
+func (m *Model) profileAction(index int) {
+	p := m.popup
+	if index < 0 || index >= len(p.page.actions) {
+		return
 	}
-	s.mark(rect{inner.x, y, inner.w, inner.end() - y}, "panel", "", 0)
-	s.center(inner, y, p.title, t.text, t.base)
-	s.center(inner, y+1, subtitle, t.green, t.base)
-	y += 2
-	if created != "" {
-		s.center(inner, y, created, t.dim, t.base)
-		y++
+	row := p.page.actions[index]
+	m.popup.pos = index
+	c := m.profileChat()
+	switch row.action {
+	case "message":
+		m.popup = panel{}
+		m.openChat(c)
+	case "find":
+		m.search(c.JID, "")
+	case "pin", "mute":
+		m.toggleProfile(row.action)
+	case "media":
+		m.mediaResults(c.JID, 0)
+	case "stars":
+		m.starredIn(c.JID)
+	case "group":
+		m.popup = panel{}
+		m.openChat(wacli.Chat{JID: row.jid, Name: row.label, Kind: "group"})
+	case "member":
+		m.openProfile(row.jid, row.label, "dm")
 	}
-	start := clamp(p.pos, len(p.items)-count)
-	for i := 0; i < count; i++ {
-		s.center(inner, y+i, p.items[start+i].label, t.muted, t.base)
-	}
-	if count < len(p.items) {
-		s.center(inner, r.end()-1, fmt.Sprintf("↑ ↓  %d–%d / %d", start+1, start+count, len(p.items)), t.dim, t.base)
-	}
+}
+
+func (m *Model) toggleProfile(action string) {
+	c, jid, b := m.profileChat(), m.popup.scope, m.b
+	m.run(func(ctx context.Context) change {
+		var err error
+		if action == "pin" {
+			err = b.SetPinned(ctx, c.JID, !c.Pinned)
+		} else {
+			err = b.SetMuted(ctx, c.JID, !c.Muted)
+		}
+		return func(m *Model) {
+			if m.issue(err, i18n.T("ui.chatFailed")) {
+				return
+			}
+			info := m.info[jid]
+			if action == "pin" {
+				info.Pinned = !c.Pinned
+			} else {
+				info.Muted, info.MutedUntil = !c.Muted, time.Time{}
+			}
+			m.info[jid] = info
+			m.loadChats()
+		}
+	})
 }

@@ -194,27 +194,12 @@ func (a *account) ListStarred(_ context.Context, jid string, limit int) ([]wacli
 func (a *account) ListCalls(context.Context, int) ([]wacli.CallEvent, error) {
 	now := time.Now()
 	return []wacli.CallEvent{
+		{ID: "C4", ChatJID: ekip, CallerName: l("Proje Ekibi", "Project Team"), Timestamp: now.Add(-time.Hour), Video: true, Duration: 18 * time.Minute},
 		{ID: "C1", ChatJID: deniz, CallerName: "Deniz Aksoy", Timestamp: now.Add(-3 * time.Hour), Duration: 372 * time.Second},
 		{ID: "C2", ChatJID: anne, CallerName: "Annem", Timestamp: now.Add(-26 * time.Hour), Missed: true},
+		{ID: "C5", ChatJID: deniz, CallerName: "Deniz Aksoy", Timestamp: now.Add(-32 * time.Hour), Outgoing: true, Missed: true},
 		{ID: "C3", ChatJID: ece, CallerName: "Ece Yıldız", Timestamp: now.Add(-50 * time.Hour), Video: true, Outgoing: true, Duration: 48 * time.Second},
 	}, nil
-}
-
-func (a *account) ChatInfo(_ context.Context, jid, kind string) (wacli.ChatInfo, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.chat(jid)
-	if c == nil {
-		return wacli.ChatInfo{}, errors.New("sohbet bulunamadı")
-	}
-	info := wacli.ChatInfo{JID: jid, Name: c.Name, Kind: kind, Messages: len(a.msgs[jid])}
-	if kind == "dm" {
-		info.Phone = wacli.FormatPhone(jid)
-		return info, nil
-	}
-	info.Created = time.Now().AddDate(-1, -2, 0)
-	info.Members = []wacli.Member{{Name: "Deniz Aksoy", JID: deniz, Admin: true}, {Name: "Ece Yıldız", JID: ece}, {Name: "Mert Can", JID: mert}, {Name: "Selin Kaya", JID: selin}, {Name: i18n.T("core.you"), JID: self}}
-	return info, nil
 }
 
 func (a *account) deliver(jid, id string) {
@@ -252,6 +237,9 @@ func (a *account) send(ctx context.Context, m wacli.Message, replyTo string) err
 	case <-time.After(400 * time.Millisecond):
 	}
 	a.mu.Lock()
+	if a.chat(m.ChatJID) == nil && a.people[m.ChatJID] != "" {
+		a.chats = append(a.chats, &wacli.Chat{JID: m.ChatJID, Name: a.people[m.ChatJID], Kind: "dm"})
+	}
 	if a.chat(m.ChatJID) == nil {
 		a.mu.Unlock()
 		return errors.New("bu numara WhatsApp kullanmıyor")

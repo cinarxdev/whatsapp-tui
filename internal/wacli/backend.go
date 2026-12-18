@@ -15,6 +15,7 @@ type Backend interface {
 	MessageDetail(ctx context.Context, chatJID, msgID string) (Detail, error)
 	SearchMessages(ctx context.Context, query, chatJID string, limit int) ([]Message, error)
 	ListStarred(ctx context.Context, chatJID string, limit int) ([]Message, error)
+	ListMedia(ctx context.Context, chatJID string, limit, offset int) ([]Message, error)
 	ListCalls(ctx context.Context, limit int) ([]CallEvent, error)
 	ChatInfo(ctx context.Context, jid, kind string) (ChatInfo, error)
 
@@ -176,19 +177,57 @@ type OutgoingFile struct {
 }
 
 type Member struct {
-	Name  string
-	JID   string
-	Admin bool
+	Name, JID, AlternateJID, Label string
+	Admin, Self                    bool
+}
+
+type CommonGroup struct {
+	JID, Name string
+	Members   int
+}
+
+type MediaStats struct {
+	Photos, Videos, Documents, Audio, Links int
+	Recent                                  []Message
+}
+
+func (s MediaStats) Total() int {
+	return s.Photos + s.Videos + s.Documents + s.Audio + s.Links
+}
+
+type BusinessInfo struct {
+	Description, Category, Address, Email, Website string
 }
 
 type ChatInfo struct {
-	JID      string
-	Name     string
-	Kind     string
-	Phone    string
-	Created  time.Time
-	Members  []Member
-	Messages int
+	JID, Name, Kind, AlternateJID                              string
+	Phone, LID, PushName, SavedName, BusinessName, Note, About string
+	Business                                                   BusinessInfo
+	Tags, Labels                                               []string
+	Pinned, Archived, Muted                                    bool
+	MutedUntil, FirstMessage                                   time.Time
+	Messages, Mine, Theirs, Starred                            int
+	Media                                                      MediaStats
+	CommonGroups                                               []CommonGroup
+	StatusCount, Calls                                         int
+	LastStatus                                                 Message
+	LastCall                                                   CallEvent
+	Created                                                    time.Time
+	Owner, Community, MyRole                                   string
+	AdminCount                                                 int
+	Members                                                    []Member
+}
+
+func (i *ChatInfo) AddCalls(calls []CallEvent) {
+	for _, call := range calls {
+		if call.ChatJID == "" || call.ChatJID != i.JID && call.ChatJID != i.AlternateJID {
+			continue
+		}
+		i.Calls++
+		if i.Calls == 1 || call.Timestamp.After(i.LastCall.Timestamp) {
+			i.LastCall = call
+		}
+	}
 }
 
 type CallEvent struct {

@@ -19,7 +19,7 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 			return false
 		}
 		m.hover = h.target
-		if h.action == "option" {
+		if h.action == "option" || h.action == "profile" {
 			m.popup.pos = h.index
 		}
 		return true
@@ -33,6 +33,8 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 			d = -1
 		}
 		switch {
+		case m.popup.kind == "info":
+			m.scrollProfile(3 * d)
 		case m.popup.kind == "emoji":
 			m.moveEmoji(d, false)
 		case m.popup.kind != "":
@@ -55,6 +57,14 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		return false
 	}
 	if m.popup.kind != "" {
+		if m.popup.kind == "info" {
+			if h.action == "profile" {
+				m.profileAction(h.index)
+			} else if h.action != "panel" {
+				m.backProfile()
+			}
+			return true
+		}
 		if h.action == "option" {
 			m.activate(h.index)
 		} else if h.action != "panel" {

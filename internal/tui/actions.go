@@ -83,7 +83,7 @@ func (m *Model) backfill(c wacli.Chat) {
 		count := func() (int, error) {
 			q, done := context.WithTimeout(ctx, 10*time.Second)
 			defer done()
-			info, err := b.ChatInfo(q, c.JID, c.Kind)
+			info, err := localInfo(b, q, c.JID, c.Kind)
 			return info.Messages, err
 		}
 		before, firstErr := count()

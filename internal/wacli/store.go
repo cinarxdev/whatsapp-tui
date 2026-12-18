@@ -25,6 +25,7 @@ type store struct {
 	mu       sync.Mutex
 	names    map[string]string
 	lids     map[string]string
+	reverse  map[string]string
 	loadedAt time.Time
 }
 
@@ -95,6 +96,10 @@ func (s *store) loadNames() {
 	collect(s.db, `SELECT jid, COALESCE(NULLIF(system_name,''), NULLIF(full_name,''), NULLIF(first_name,''), NULLIF(business_name,''), push_name, '') FROM contacts`, names)
 	collect(s.db, `SELECT jid, alias FROM contact_aliases`, names)
 	collect(s.session, `SELECT lid, pn FROM whatsmeow_lid_map`, lids)
+	s.reverse = make(map[string]string, len(lids))
+	for lid, pn := range lids {
+		s.reverse[userPart(pn)] = lid
+	}
 	s.names, s.lids = names, lids
 }
 
@@ -113,6 +118,9 @@ func (s *store) name(jid string) string {
 	if n := s.names[user]; n != "" {
 		return n
 	}
+	if n := s.names[s.reverse[user]]; n != "" {
+		return n
+	}
 	if pn != "" {
 		return FormatPhone(pn)
 	}
@@ -127,7 +135,7 @@ func (s *store) isSelf(jid string) bool {
 	defer s.mu.Unlock()
 	s.loadNames()
 	user := userPart(jid)
-	return user == s.self || userPart(s.lids[user]) == s.self
+	return user == s.self || userPart(s.lids[user]) == s.self || userPart(s.lids[s.self]) == user
 }
 
 func (s *store) display(jid, fallback string) string {
@@ -250,27 +258,6 @@ func (s *store) count(ctx context.Context, query string, args ...any) int {
 
 func (s *store) memberCount(ctx context.Context, jid string) int {
 	return s.count(ctx, `SELECT COUNT(*) FROM group_participants WHERE group_jid = ?`, jid)
-}
-
-func (s *store) members(ctx context.Context, jid string) []Member {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_jid, COALESCE(role,'') FROM group_participants WHERE group_jid = ?`, jid)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []Member
-	for rows.Next() {
-		var user, role string
-		if rows.Scan(&user, &role) != nil {
-			break
-		}
-		name := s.display(user, "")
-		if s.isSelf(user) {
-			name = i18n.T("core.you")
-		}
-		out = append(out, Member{Name: name, JID: user, Admin: role == "admin" || role == "superadmin"})
-	}
-	return out
 }
 
 func tick(fromMe bool, delivered, read, members int, group bool) Tick {

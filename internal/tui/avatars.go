@@ -97,7 +97,17 @@ func (m *Model) visibleAvatars() {
 	small := func(jid string) { m.requestPicture(pictureID{jid, false}, 4, 2) }
 	if m.popup.kind == "info" {
 		r := m.profilePictureRect()
-		m.requestPicture(pictureID{m.popup.scope, true}, r.w, r.h)
+		if r.end() > 0 {
+			m.requestPicture(pictureID{m.popup.scope, true}, r.w, r.h)
+		}
+		for _, row := range m.popup.page.actions {
+			if row.jid != "" && row.end() > m.popup.scroll && row.y < m.popup.scroll+m.popup.page.h {
+				small(row.jid)
+			}
+			if m.fetching >= 2 {
+				break
+			}
+		}
 	} else if m.popup.kind != "" {
 		return
 	} else if m.l.chat.w > 0 && m.photo == "" {
