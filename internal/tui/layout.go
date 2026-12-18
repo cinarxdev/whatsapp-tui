@@ -35,11 +35,13 @@ type run struct {
 }
 type screen struct {
 	rect
-	rows   [][]run
-	hits   []hit
-	styles map[[3]string]string
-	images []image
-	layer  int
+	rows         [][]run
+	hits         []hit
+	styles       map[[3]string]string
+	images       []image
+	layer        int
+	holdPictures bool
+	base         string
 }
 
 type image struct {
@@ -49,6 +51,10 @@ type image struct {
 }
 
 func (s *screen) image(r, clip rect, sixel string) {
+	if s.holdPictures && sixel != "" {
+		s.fill(r.clip(clip), s.base)
+		return
+	}
 	if sixel == "" || r.w <= 0 || r.h <= 0 || r.clip(clip) != r || r.clip(s.rect) != r || r.end() >= s.h {
 		return
 	}
@@ -63,7 +69,7 @@ func (s *screen) cover(r rect) {
 }
 
 func newScreen(w, h int, bg string) *screen {
-	s := &screen{rect: rect{0, 0, w, h}, rows: make([][]run, h), styles: make(map[[3]string]string)}
+	s := &screen{rect: rect{0, 0, w, h}, rows: make([][]run, h), styles: make(map[[3]string]string), base: bg}
 	s.fill(s.rect, bg)
 	return s
 }
@@ -300,11 +306,14 @@ func (m *Model) View() string {
 			opacity := m.panelOpacity()
 			s.dim(m.t, s.rect, 0.6*opacity)
 			s.layer = 1
-			s.images = slices.DeleteFunc(s.images, func(i image) bool { return i.layer == 0 })
+			if !m.enabled("panel") {
+				s.images = nil
+			}
 			before := len(s.hits)
 			if m.closing.kind != "" {
 				m.popup = m.closing
 			}
+			s.holdPictures = opacity < 1
 			m.drawPopup()
 			if len(s.hits) > before {
 				s.dim(m.t, s.hits[before].rect, 1-opacity)
@@ -315,15 +324,39 @@ func (m *Model) View() string {
 			}
 		}
 	}
-	m.frame = s.String()
 	m.publishPictures()
 	return m.frame
 }
 
 func (m *Model) publishPictures() {
+	s := m.canvas
 	if m.pictureSink == nil {
+		m.frame = s.String()
 		return
 	}
+	var next map[rect]Picture
+	if len(s.images) > 0 {
+		next = make(map[rect]Picture, len(s.images))
+	}
+	pics := make([]Picture, 0, len(s.images))
+	images := s.images
+	s.images = nil
+	for _, i := range images {
+		p, ok := m.placements[i.rect]
+		if !ok || p.Sixel != i.sixel {
+			m.nextPicture++
+			p = Picture{ID: m.nextPicture, X: i.x, Y: i.y, Cols: i.w, Rows: i.h, Sixel: i.sixel}
+		}
+		next[i.rect] = p
+		pics = append(pics, p)
+		span := p.Placeholder()
+		for y := i.y; y < i.end(); y++ {
+			s.put(i.x, y, span, m.t.base, m.t.base, false)
+		}
+	}
+	s.images = images
+	m.placements = next
+	m.frame = s.String()
 	lines := strings.Split(m.frame, "\n")
 	var changed []int
 	for y, l := range lines {
@@ -332,9 +365,5 @@ func (m *Model) publishPictures() {
 		}
 	}
 	m.lastLines = lines
-	pics := make([]Picture, 0, len(m.canvas.images))
-	for _, i := range m.canvas.images {
-		pics = append(pics, Picture{X: i.x, Y: i.y, Rows: i.h, Sixel: i.sixel})
-	}
 	m.pictureSink(pics, changed)
 }

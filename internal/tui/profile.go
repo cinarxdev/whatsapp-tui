@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
+	"github.com/cinarxdev/whatsapp-tui/internal/media"
 	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
 
@@ -91,7 +92,7 @@ func (m *Model) profilePictureRect() rect {
 	if !m.s.Avatars || h < 2 {
 		return rect{}
 	}
-	if pic := m.pictures[pictureID{m.popup.scope, true}]; pic != nil && !pic.busy && pic.frame.Cols == 0 {
+	if pic := m.pictures[pictureID{m.popup.scope, true}]; !media.SixelEnabled() && pic != nil && !pic.busy && pic.frame.Cols == 0 {
 		h = min(h, 3)
 	}
 	return rect{r.x + r.w/2 - h, 1 - m.popup.scroll, 2 * h, h}

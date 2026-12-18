@@ -60,9 +60,13 @@ func (m *Model) chatView() {
 		label := cut(i18n.T("ui.getOlder"), v.w)
 		m.button(v.x+(v.w-width(label))/2, v.y, label, t.muted, t.base, "history")
 	}
+	moving := m.progress("open", "") < 1 || m.progress("scroll", "") < 1
 	for i := m.firstVisible(); i < len(m.blocks) && m.blocks[i].top <= m.offset+v.h+1; i++ {
+		id := m.messages[i].ID
+		s.holdPictures = moving || m.progress("incoming", id) < 1 || m.progress("send", id) < 1
 		m.drawBlock(i)
 	}
+	s.holdPictures = false
 	s.dim(t, v, 1-m.progress("open", ""))
 	if m.newCount > 0 {
 		label := cut(" ↓ "+plural("ui.new", m.newCount)+" ", v.w)

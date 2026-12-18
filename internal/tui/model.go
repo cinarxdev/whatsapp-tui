@@ -28,6 +28,8 @@ type status struct {
 type flight struct{ busy, again bool }
 type Model struct {
 	pictureSink         func([]Picture, []int)
+	placements          map[rect]Picture
+	nextPicture         uint64
 	lastLines           []string
 	b                   wacli.Backend
 	ctx                 context.Context
@@ -105,10 +107,7 @@ type Model struct {
 	spin         int
 }
 
-type Picture struct {
-	X, Y, Rows int
-	Sixel      string
-}
+type Picture = console.Picture
 
 func (m *Model) SetPictureSink(fn func([]Picture, []int)) { m.pictureSink = fn }
 
@@ -221,6 +220,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = max(0, v.Width), max(0, v.Height)
 		m.lastLines = nil
+		m.placements = nil
 	case tea.BlurMsg:
 		m.blur = true
 		m.endTyping()

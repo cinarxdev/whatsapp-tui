@@ -154,6 +154,10 @@ func (m *Model) avatar(r, clip rect, jid, name string, full bool) {
 	if area.h == 0 || area.w == 0 {
 		return
 	}
+	if s.holdPictures && media.SixelEnabled() {
+		s.fill(area, t.base)
+		return
+	}
 	p := m.pictures[pictureID{jid, full}]
 	if p != nil && p.frame.Cols > 0 && p.cols == r.w && p.rows == r.h {
 		f := p.frame
@@ -167,9 +171,13 @@ func (m *Model) avatar(r, clip rect, jid, name string, full bool) {
 		return
 	}
 	bg := t.member(jid)
+	fg := t.base
+	if full && media.SixelEnabled() && m.enabled("panel") {
+		bg, fg = t.field, t.muted
+	}
 	s.fill(area, bg)
 	y := r.y + (r.h-1)/2
 	if area.contains(r.x, y) {
-		s.center(area, y, initials(name, jid), t.base, bg)
+		s.center(area, y, initials(name, jid), fg, bg)
 	}
 }

@@ -97,13 +97,7 @@ func run(conf settings.Settings, o wacli.Options, demoMode bool) error {
 	model.SetVersion(buildVersion(), demoMode)
 	defer model.Cleanup()
 	out := console.NewOutput(os.Stdout)
-	model.SetPictureSink(func(pics []tui.Picture, changed []int) {
-		list := make([]console.Picture, len(pics))
-		for i, p := range pics {
-			list[i] = console.Picture{X: p.X, Y: p.Y, Rows: p.Rows, Sixel: p.Sixel}
-		}
-		out.Frame(list, changed)
-	})
+	model.SetPictureSink(out.Frame)
 	options := append(console.Options(), tea.WithOutput(out), tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithReportFocus())
 	program := tea.NewProgram(model, options...)
 	restore, err := console.Start(program)

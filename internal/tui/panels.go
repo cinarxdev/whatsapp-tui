@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +32,6 @@ func (s *screen) dim(t theme, area rect, amount float64) {
 		return v
 	}
 	area = area.clip(s.rect)
-	s.images = slices.DeleteFunc(s.images, func(i image) bool { return i.clip(area).w > 0 && i.clip(area).h > 0 })
 	styles := map[string]string{}
 	for _, line := range s.rows[area.y:area.end()] {
 		for i, p := range line {

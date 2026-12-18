@@ -17,6 +17,8 @@ var sixelOn atomic.Bool
 
 func EnableSixel() { sixelOn.Store(true) }
 
+func DisableSixel() { sixelOn.Store(false) }
+
 func SixelEnabled() bool { return sixelOn.Load() }
 
 func sixel(img image.Image, cols, rows int, bg [3]byte) string {
