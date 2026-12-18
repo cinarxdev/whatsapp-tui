@@ -15,6 +15,7 @@ import (
 type updateState struct {
 	version                           string
 	demo, checking, failed, installed bool
+	lastAttempt                       time.Time
 	rel                               update.Release
 	progress                          *atomic.Int64
 	installMu                         sync.Mutex
@@ -34,7 +35,7 @@ func (u *updateState) available() bool {
 }
 
 func (m *Model) updateHint() string {
-	if m.s.ShowHints && m.s.CheckUpdates && m.updates.progress == nil && m.updates.available() {
+	if m.updates.progress == nil && m.updates.available() {
 		return i18n.T("update.hint", m.updates.rel.Tag)
 	}
 	return ""
@@ -88,17 +89,24 @@ func (m *Model) refreshUpdates() {
 	}
 }
 
+func (m *Model) maybeCheckUpdates() {
+	if m.hinted && !m.updates.lastAttempt.IsZero() && m.clock().Sub(m.updates.lastAttempt) >= 3*time.Hour {
+		m.checkUpdates(true)
+	}
+}
+
 func (m *Model) checkUpdates(startup bool) {
 	u := &m.updates
 	if u.demo || startup && !m.s.CheckUpdates || update.CheckVersion(u.version) != nil || u.checking || u.progress != nil || u.installed {
 		return
 	}
 	u.checking = true
+	u.lastAttempt = m.clock()
 	version, latest := u.version, u.latest
 	m.run(func(ctx context.Context) change {
 		check := settings.LastUpdateCheck()
 		age := time.Since(check.Checked)
-		if !startup || age < 0 || age >= 24*time.Hour {
+		if !startup || age < 0 || age >= time.Hour {
 			check.Checked, check.Failed = time.Now(), true
 			if err := check.Save(); err == nil || !startup {
 				rel, err := latest(update.WithVersion(ctx, version))
@@ -108,6 +116,12 @@ func (m *Model) checkUpdates(startup bool) {
 				}
 			}
 		}
+		fresh := ""
+		if !check.Failed && update.Newer(check.Tag, version) && check.Notified != check.Tag {
+			check.Notified = check.Tag
+			_ = check.Save()
+			fresh = check.Tag
+		}
 		return func(m *Model) {
 			u := &m.updates
 			u.checking = false
@@ -116,6 +130,9 @@ func (m *Model) checkUpdates(startup bool) {
 				u.rel = update.FromTag(check.Tag)
 			}
 			u.failed = u.rel.Tag == ""
+			if fresh != "" && u.available() {
+				m.notify(i18n.T("update.toast", fresh), false)
+			}
 			m.refreshUpdates()
 		}
 	})

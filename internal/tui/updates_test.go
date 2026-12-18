@@ -170,3 +170,46 @@ func TestUpdateInBackground(t *testing.T) {
 		t.Fatal("missing restart message")
 	}
 }
+
+func TestUpdateNotice(t *testing.T) {
+	m, _ := create(t, 1)
+	m.SetVersion("v1.1.0", false)
+	m.hinted = true
+	calls := 0
+	m.updates.latest = func(context.Context) (update.Release, error) {
+		calls++
+		return update.FromTag("v1.3.0"), nil
+	}
+	run := func() {
+		_, cmd := m.Update(change(nil))
+		execute(m, cmd)
+	}
+	before := m.toastSeq
+	m.checkUpdates(true)
+	run()
+	if calls != 1 || m.toastSeq != before+1 || settings.LastUpdateCheck().Notified != "v1.3.0" {
+		t.Fatal(calls, m.toastSeq-before, settings.LastUpdateCheck())
+	}
+	resize(m, 120, 36)
+	if frame := checkFrame(t, m); !strings.Contains(frame, i18n.T("update.hint", "v1.3.0")) {
+		t.Fatal("sidebar has no update line", frame)
+	}
+	cached := settings.LastUpdateCheck()
+	cached.Checked = time.Now().Add(-2 * time.Hour)
+	if err := cached.Save(); err != nil {
+		t.Fatal(err)
+	}
+	before = m.toastSeq
+	m.updates.lastAttempt = m.clock().Add(-4 * time.Hour)
+	m.maybeCheckUpdates()
+	run()
+	if calls != 2 || m.toastSeq != before {
+		t.Fatal("periodic check", calls, m.toastSeq-before)
+	}
+	m.updates.lastAttempt = m.clock()
+	m.maybeCheckUpdates()
+	run()
+	if calls != 2 {
+		t.Fatal("checked again too soon", calls)
+	}
+}

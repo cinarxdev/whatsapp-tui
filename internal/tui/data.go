@@ -194,6 +194,7 @@ func (f *flight) finish(next func()) {
 }
 func unread(c wacli.Chat) bool { return c.Unread || c.UnreadCount > 0 }
 func (m *Model) loadChats() {
+	m.maybeCheckUpdates()
 	if !m.chatsFlight.start() {
 		return
 	}

@@ -152,7 +152,7 @@ Click a chat, type, press Enter. Right-click a message for everything you can do
 ## Privacy
 
 - WhatsApp TUI has no server and no account of its own. Your messages and your login stay on your computer in wacli's store. WhatsApp TUI reads that store in read-only mode and sends messages through wacli.
-- At startup, watui checks GitHub for a new release at most once a day. The request includes your watui version. You can turn it off in **F2 → Check for updates**.
+- watui checks GitHub for a new release at startup and every few hours while it runs (at most once an hour). The request includes your watui version. You can turn it off in **F2 → Check for updates**.
 - The released programs contain no account data. Each person links their own phone on first run.
 - Profile pictures are downloaded straight from WhatsApp's servers and cached in your user cache folder.
 - Links and shared locations open in your browser only when you click them.

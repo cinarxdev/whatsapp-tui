@@ -8,9 +8,10 @@ import (
 )
 
 type UpdateCheck struct {
-	Checked time.Time `json:"checked"`
-	Tag     string    `json:"tag"`
-	Failed  bool      `json:"failed,omitempty"`
+	Checked  time.Time `json:"checked"`
+	Tag      string    `json:"tag"`
+	Failed   bool      `json:"failed,omitempty"`
+	Notified string    `json:"notified,omitempty"`
 }
 
 func LastUpdateCheck() UpdateCheck {
