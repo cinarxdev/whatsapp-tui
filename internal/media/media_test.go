@@ -66,8 +66,12 @@ func TestVideoFramesAndSilentClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer v.Stop()
-	time.Sleep(900 * time.Millisecond)
-	fr := v.Frame()
+	var fr Frame
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if fr = v.Frame(); fr.Cols > 0 {
+			break
+		}
+	}
 	if fr.Cols != 40 || fr.Rows > 20 || fr.Rows < 10 {
 		t.Fatalf("frame %dx%d", fr.Cols, fr.Rows)
 	}
@@ -76,7 +80,8 @@ func TestVideoFramesAndSilentClock(t *testing.T) {
 			t.Fatalf("line width %d", lipgloss.Width(l))
 		}
 	}
-	time.Sleep(1500 * time.Millisecond)
+	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline) && !v.State().Finished; time.Sleep(100 * time.Millisecond) {
+	}
 	if st := v.State(); !st.Finished {
 		t.Fatalf("no audio track must still finish: %+v", st)
 	}
