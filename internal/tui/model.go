@@ -73,6 +73,7 @@ type Model struct {
 	typingAt                    time.Time
 	saving, saveAgain           bool
 	saveMu                      sync.Mutex
+	updates                     updateState
 
 	focus           focus
 	chats, filtered []wacli.Chat
@@ -128,6 +129,8 @@ func New(b wacli.Backend, s settings.Settings) *Model {
 }
 func (m *Model) Cleanup() {
 	m.cancel()
+	m.updates.installMu.Lock()
+	m.updates.installMu.Unlock()
 	m.closeMedia()
 	if m.disk != nil {
 		m.trackDraft()

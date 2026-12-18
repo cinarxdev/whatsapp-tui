@@ -37,6 +37,7 @@ type Settings struct {
 	ShowDetails    bool        `json:"show_details"`
 	Bell           bool        `json:"bell"`
 	ShowHints      bool        `json:"show_hints"`
+	CheckUpdates   bool        `json:"check_updates"`
 	Theme          string      `json:"theme"`
 	DownloadFolder string      `json:"download_folder"`
 	Avatars        bool        `json:"avatars"`
@@ -57,6 +58,7 @@ func Default() Settings {
 		NotifyPreview: true,
 		Motion:        MotionMedium,
 		ShowHints:     true,
+		CheckUpdates:  true,
 		Theme:         "koyu",
 	}
 }

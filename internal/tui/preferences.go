@@ -58,6 +58,8 @@ func (m *Model) settingsPanel(at int) {
 	toggle("ui.hints", "ui.hintsDesc", &m.s.ShowHints)
 	toggle("ui.notify", "ui.notifyDesc", &m.s.Notify)
 	toggle("ui.notifyPreview", "ui.previewDesc", &m.s.NotifyPreview)
+	p.items = append(p.items, m.updateRow(len(p.items)))
+	toggle("update.auto", "update.autoDesc", &m.s.CheckUpdates)
 	languageRow := len(p.items)
 	p.items = append(p.items, item{label: i18n.T("ui.language"), right: m.languageName(), run: func(m *Model) {
 		m.cycleLanguage(1)

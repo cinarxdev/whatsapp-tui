@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -13,11 +14,11 @@ import (
 
 	"github.com/cinarxdev/whatsapp-tui/internal/console"
 	"github.com/cinarxdev/whatsapp-tui/internal/demo"
+	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 	"github.com/cinarxdev/whatsapp-tui/internal/settings"
 	"github.com/cinarxdev/whatsapp-tui/internal/tui"
+	"github.com/cinarxdev/whatsapp-tui/internal/update"
 	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
-
-	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 )
 
 var version = "dev"
@@ -33,6 +34,11 @@ func buildVersion() string {
 }
 
 func main() {
+	update.Cleanup()
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("watui", buildVersion())
+		return
+	}
 	conf := settings.Load()
 	i18n.Set(conf.Language)
 	for i, a := range os.Args {
@@ -46,6 +52,7 @@ func main() {
 	demoMode := flag.Bool("demo", false, i18n.T("main.flag_demo"))
 	lang := flag.String("lang", "", i18n.T("main.flag_lang"))
 	showVersion := flag.Bool("version", false, i18n.T("main.flag_version"))
+	selfUpdate := flag.Bool("update", false, i18n.T("main.flag_update"))
 	flag.StringVar(&o.Account, "account", "", i18n.T("main.flag_account"))
 	flag.StringVar(&o.Store, "store", "", i18n.T("main.flag_store"))
 	flag.StringVar(&o.Binary, "wacli", "", i18n.T("main.flag_wacli"))
@@ -58,7 +65,15 @@ func main() {
 		conf.Language = *lang
 		i18n.Set(*lang)
 	}
-	if err := run(conf, o, *demoMode); err != nil {
+	var err error
+	if *selfUpdate {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		err = runUpdate(ctx, os.Stdout, buildVersion(), *demoMode, update.Latest, update.Install)
+		stop()
+	} else {
+		err = run(conf, o, *demoMode)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "watui:", err)
 		os.Exit(1)
 	}
@@ -79,6 +94,7 @@ func run(conf settings.Settings, o wacli.Options, demoMode bool) error {
 		return err
 	}
 	model := tui.New(backend, conf)
+	model.SetVersion(buildVersion(), demoMode)
 	defer model.Cleanup()
 	out := console.NewOutput(os.Stdout)
 	model.SetPictureSink(func(pics []tui.Picture, changed []int) {

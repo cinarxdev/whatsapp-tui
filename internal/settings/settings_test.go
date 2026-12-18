@@ -2,8 +2,35 @@ package settings
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestCheckUpdates(t *testing.T) {
+	dir := t.TempDir()
+	for _, key := range []string{"APPDATA", "HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(key, dir)
+	}
+	path, err := Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"avatars":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Load()
+	if !s.CheckUpdates || s.Avatars {
+		t.Fatal(s)
+	}
+	s.CheckUpdates = false
+	if err := Save(s); err != nil || Load().CheckUpdates {
+		t.Fatal("check_updates did not stay off", err)
+	}
+}
 
 func TestMotionJSON(t *testing.T) {
 	for raw, want := range map[string]MotionLevel{

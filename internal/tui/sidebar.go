@@ -316,6 +316,11 @@ func (m *Model) sidebar() {
 	}
 	if l.chat.w == 0 && m.notice() != "" {
 		s.put(1, y, cut(m.notice(), w-2), m.noticeColor(t.side), t.side, false)
+	} else if hint := m.updateHint(); l.chat.w == 0 && hint != "" {
+		m.button(2, y, cut(hint, w-4), t.muted, t.side, "settings")
+		if x := width(hint) + 5; x+width(i18n.T("ui.helpButton")) < w {
+			m.button(x, y, i18n.T("ui.helpButton"), t.muted, t.side, "help")
+		}
 	} else {
 		m.button(2, y, cut(i18n.T("ui.settingsButton"), w-2), t.muted, t.side, "settings")
 		m.button(15, y, cut(i18n.T("ui.helpButton"), w-15), t.muted, t.side, "help")

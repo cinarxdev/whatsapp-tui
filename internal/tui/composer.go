@@ -81,6 +81,9 @@ func (m *Model) composer() {
 	case m.input != "":
 		hints = []string{i18n.T("ui.hint.send"), i18n.T("ui.hint.break"), i18n.T("ui.hint.file")}
 	}
+	if hint := m.updateHint(); hint != "" {
+		hints = append([]string{hint}, hints...)
+	}
 	for _, h := range hints {
 		if x+width(h) >= m.w {
 			break

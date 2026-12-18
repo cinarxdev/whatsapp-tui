@@ -33,6 +33,7 @@ func (m *Model) Init() tea.Cmd {
 			m.loadDrafts(st.LinkedJID)
 			if !m.hinted {
 				m.hinted = true
+				m.checkUpdates(true)
 				if firstRun {
 					m.welcome()
 				}
