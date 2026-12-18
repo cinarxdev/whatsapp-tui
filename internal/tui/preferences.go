@@ -48,15 +48,8 @@ func (m *Model) settingsPanel(at int) {
 		m.save()
 		m.settingsPanel(len(choices))
 	}})
-	p.items = append(p.items, item{label: i18n.T("ui.theme"), right: map[string]string{"acik": i18n.T("ui.light"), "gece": i18n.T("ui.night"), "koyu": i18n.T("ui.dark")}[m.s.Theme], desc: i18n.T("ui.themeDesc"), run: func(m *Model) {
-		switch m.s.Theme {
-		case "koyu":
-			m.s.Theme = "gece"
-		case "gece":
-			m.s.Theme = "acik"
-		default:
-			m.s.Theme = "koyu"
-		}
+	p.items = append(p.items, item{label: i18n.T("ui.theme"), right: themeName(m.s.Theme), desc: i18n.T("ui.themeDesc"), run: func(m *Model) {
+		m.s.Theme = nextTheme(m.s.Theme)
 		m.t = palette(m.s.Theme)
 		clear(m.cache)
 		m.save()
