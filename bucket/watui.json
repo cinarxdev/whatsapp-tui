@@ -1,19 +1,19 @@
 {
-    "version": "1.2.0",
+    "version": "1.3.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/cinarxdev/whatsapp-tui/releases/download/v1.2.0/watui_windows_amd64.zip",
+            "url": "https://github.com/cinarxdev/whatsapp-tui/releases/download/v1.3.0/watui_windows_amd64.zip",
             "bin": [
                 "watui.exe"
             ],
-            "hash": "821cd6fc1f4f39bed58c0a41fbed139653cc7f93342c25368cb70f97ff62a64b"
+            "hash": "526188ecac3719b8f7422632156684c559e52162ef347115ffbf28f2a0f1f9a8"
         },
         "arm64": {
-            "url": "https://github.com/cinarxdev/whatsapp-tui/releases/download/v1.2.0/watui_windows_arm64.zip",
+            "url": "https://github.com/cinarxdev/whatsapp-tui/releases/download/v1.3.0/watui_windows_arm64.zip",
             "bin": [
                 "watui.exe"
             ],
-            "hash": "a0594c374177c2e1fc2493396266927ef97d02f0bc108d0e4df8eec69e96f3a5"
+            "hash": "ad09c98606f5b7f403cbfc6cc610b539e5926cc2163f9683aa33b8b54a35d122"
         }
     },
     "homepage": "https://github.com/cinarxdev/whatsapp-tui",
