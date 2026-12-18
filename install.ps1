@@ -45,10 +45,23 @@
 
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $target = Join-Path $dir 'watui.exe'
+        $old = "$target.old"
         try {
             Copy-Item -LiteralPath $exe.FullName -Destination $target -Force
         } catch {
-            throw "Could not replace $target. Close watui if it is running and try again."
+            try {
+                Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+                Rename-Item -LiteralPath $target -NewName ([IO.Path]::GetFileName($old))
+            } catch {
+                throw "Could not replace $target. Close watui if it is running and try again."
+            }
+            try {
+                Copy-Item -LiteralPath $exe.FullName -Destination $target
+            } catch {
+                Rename-Item -LiteralPath $old -NewName 'watui.exe'
+                throw "Could not replace $target. Close watui if it is running and try again."
+            }
+            Write-Host 'watui is running; the new version starts the next time you open it.'
         }
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $tls
