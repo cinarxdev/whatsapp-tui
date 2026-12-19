@@ -30,22 +30,25 @@ func (level *MotionLevel) UnmarshalJSON(raw []byte) error {
 }
 
 type Settings struct {
-	HideChatList   bool        `json:"hide_chat_list"`
-	ReadReceipts   bool        `json:"read_receipts"`
-	TypingStatus   bool        `json:"typing_status"`
-	AutoPhotos     bool        `json:"auto_photos"`
-	AutoVoice      bool        `json:"auto_voice"`
-	ShowDetails    bool        `json:"show_details"`
-	Bell           bool        `json:"bell"`
-	ShowHints      bool        `json:"show_hints"`
-	CheckUpdates   bool        `json:"check_updates"`
-	Theme          string      `json:"theme"`
-	DownloadFolder string      `json:"download_folder"`
-	Avatars        bool        `json:"avatars"`
-	Language       string      `json:"language"`
-	Notify         bool        `json:"notify"`
-	NotifyPreview  bool        `json:"notify_preview"`
-	Motion         MotionLevel `json:"motion"`
+	HideChatList       bool        `json:"hide_chat_list"`
+	ReadReceipts       bool        `json:"read_receipts"`
+	TypingStatus       bool        `json:"typing_status"`
+	AutoPhotos         bool        `json:"auto_photos"`
+	AutoVoice          bool        `json:"auto_voice"`
+	ShowDetails        bool        `json:"show_details"`
+	Bell               bool        `json:"bell"`
+	ShowHints          bool        `json:"show_hints"`
+	CheckUpdates       bool        `json:"check_updates"`
+	Theme              string      `json:"theme"`
+	TickSentColor      string      `json:"tick_sent_color,omitempty"`
+	TickDeliveredColor string      `json:"tick_delivered_color,omitempty"`
+	TickReadColor      string      `json:"tick_read_color,omitempty"`
+	DownloadFolder     string      `json:"download_folder"`
+	Avatars            bool        `json:"avatars"`
+	Language           string      `json:"language"`
+	Notify             bool        `json:"notify"`
+	NotifyPreview      bool        `json:"notify_preview"`
+	Motion             MotionLevel `json:"motion"`
 }
 
 func Default() Settings {

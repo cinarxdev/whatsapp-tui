@@ -80,10 +80,15 @@ func (m *Model) mouse(e tea.MouseMsg) bool {
 		if h.action == "option" {
 			m.activate(h.index)
 		} else if h.action != "panel" {
-			if m.popup.kind == "welcome" {
-				m.save()
+			if m.popup.kind == "color" {
+				back := m.popup.back
+				m.settingsPanel(back)
+			} else {
+				if m.popup.kind == "welcome" {
+					m.save()
+				}
+				m.popup = panel{}
 			}
-			m.popup = panel{}
 		}
 		return true
 	}

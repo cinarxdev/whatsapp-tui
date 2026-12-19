@@ -6,6 +6,7 @@ import (
 
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 	"github.com/cinarxdev/whatsapp-tui/internal/settings"
+	"github.com/cinarxdev/whatsapp-tui/internal/wacli"
 )
 
 func motionChoice(level settings.MotionLevel) (string, settings.MotionLevel) {
@@ -66,6 +67,19 @@ func (m *Model) settingsPanel(at int) {
 		m.save()
 		m.settingsPanel(languageRow)
 	}})
+	addTickColor := func(label string, tick wacli.Tick) {
+		row := len(p.items)
+		value := m.previewTickColor(tick)
+		if value == "" {
+			_, value = m.t.tick(tick)
+		}
+		p.items = append(p.items, item{label: i18n.T(label), desc: i18n.T("ui.tickColorDesc"), right: value, run: func(m *Model) {
+			m.show(panel{kind: "color", title: i18n.T("ui.tickColorPrompt"), query: m.previewTickColor(tick), colorTick: tick, back: row})
+		}})
+	}
+	addTickColor("ui.tickSent", wacli.TickSent)
+	addTickColor("ui.tickDelivered", wacli.TickDelivered)
+	addTickColor("ui.tickRead", wacli.TickRead)
 	themeRow := len(p.items)
 	p.items = append(p.items, item{label: i18n.T("ui.theme"), right: themeName(m.s.Theme), desc: i18n.T("ui.themeDesc"), run: func(m *Model) {
 		m.s.Theme = nextTheme(m.s.Theme)

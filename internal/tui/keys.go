@@ -34,7 +34,7 @@ func (m *Model) key(k tea.KeyMsg) {
 		m.profileKey(key)
 		return
 	}
-	if m.popup.input() && k.Type == tea.KeyRunes && !k.Alt {
+	if m.popup.kind == "color" || (m.popup.input() && k.Type == tea.KeyRunes && !k.Alt) {
 		m.panelKey(k)
 		return
 	}

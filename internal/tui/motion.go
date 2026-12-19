@@ -130,8 +130,31 @@ func (m *Model) typingLabel(s string, available int) string {
 	}
 	return cut(s, available)
 }
+func (m *Model) tickColorSetting(tick wacli.Tick) *string {
+	switch tick {
+	case wacli.TickSent:
+		return &m.s.TickSentColor
+	case wacli.TickDelivered:
+		return &m.s.TickDeliveredColor
+	case wacli.TickRead:
+		return &m.s.TickReadColor
+	}
+	return nil
+}
+func (m *Model) previewTickColor(tick wacli.Tick) string {
+	if field := m.tickColorSetting(tick); field != nil {
+		color, _ := parseHexColor(*field)
+		return color
+	}
+	return ""
+}
 func (m *Model) tickStyle(tick wacli.Tick, kind, id, bg string) (string, string) {
 	label, fg := m.t.tick(tick)
+	if kind == "preview" {
+		if c := m.previewTickColor(tick); c != "" {
+			fg = c
+		}
+	}
 	switch tick {
 	case wacli.TickPending:
 		label = [...]string{"◷", "◶", "◵", "◴"}[m.phase(4)]

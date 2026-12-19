@@ -21,7 +21,10 @@ type panel struct {
 	kind, title, query, scope string
 	items, initial            []item
 	profileError, react       bool
+	invalid                   bool
 	profileKind               string
+	colorTick                 wacli.Tick
+	back                      int
 	parent                    *panel
 	scroll                    int
 	page                      profilePage
@@ -32,7 +35,7 @@ func (m *Model) show(p panel) { m.popup = p }
 func (p panel) global() bool  { return p.kind != "" && p.kind != "info" }
 func (p panel) input() bool {
 	switch p.kind {
-	case "quick", "forward", "search", "folder", "emoji", "help":
+	case "quick", "forward", "search", "folder", "color", "emoji", "help":
 		return true
 	}
 	return false
@@ -137,7 +140,11 @@ func (m *Model) panelKey(k tea.KeyMsg) {
 	}
 	switch key {
 	case "esc":
+		back, color := p.back, p.kind == "color"
 		m.popup = panel{}
+		if color {
+			m.settingsPanel(back)
+		}
 	case "up", "left", "down", "right", "pgup", "pgdown", "home", "end":
 		d := map[string]int{"up": -1, "left": -1, "down": 1, "right": 1, "pgup": -8, "pgdown": 8, "home": -100000, "end": 100000}[key]
 		p.pos = clamp(p.pos+d, len(p.options())-1)
@@ -146,6 +153,23 @@ func (m *Model) panelKey(k tea.KeyMsg) {
 			m.s.DownloadFolder = strings.Trim(strings.TrimSpace(p.query), "\"")
 			m.save()
 			m.settingsPanel(-1)
+			return
+		}
+		if p.kind == "color" {
+			value := ""
+			if raw := strings.TrimSpace(p.query); raw != "" {
+				parsed, ok := parseHexColor(raw)
+				if !ok {
+					p.invalid = true
+					return
+				}
+				value = parsed
+			}
+			if field := m.tickColorSetting(p.colorTick); field != nil {
+				*field = value
+			}
+			m.save()
+			m.settingsPanel(p.back)
 			return
 		}
 		if p.kind == "search" && len(p.items) == 0 {
@@ -162,6 +186,7 @@ func (m *Model) panelKey(k tea.KeyMsg) {
 		} else {
 			p.query += strings.ReplaceAll(typed(k), "\n", " ")
 		}
+		p.invalid = false
 		p.pos = 0
 		if p.kind == "emoji" {
 			m.fillEmoji()

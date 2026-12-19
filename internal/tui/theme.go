@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
 )
@@ -101,6 +102,20 @@ func (t theme) member(jid string) string {
 		n = n*31 + uint32(c)
 	}
 	return t.names[n%6]
+}
+func parseHexColor(s string) (string, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) != 6 {
+		return "", false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' {
+			continue
+		}
+		return "", false
+	}
+	return "#" + strings.ToUpper(s), true
 }
 func rgb(s string) string {
 	n, _ := strconv.ParseUint(s[1:], 16, 32)

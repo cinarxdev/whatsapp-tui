@@ -90,7 +90,7 @@ func (m *Model) drawPopup() {
 	if p.kind == "quick" {
 		rows = min(rows, 14)
 	}
-	if p.kind == "folder" {
+	if p.kind == "folder" || p.kind == "color" {
 		rows = 0
 	} else if rows == 0 {
 		rows = 1
@@ -122,7 +122,11 @@ func (m *Model) drawPopup() {
 		titleEnd -= width(pos) + 1
 		s.put(titleEnd, y+1, pos, t.muted, t.panel, false)
 	}
-	s.put(left, y+1, cut(single(p.title), titleEnd-left-1), t.text, t.panel, true)
+	title := p.title
+	if p.kind == "color" && p.invalid {
+		title = i18n.T("ui.invalidColor")
+	}
+	s.put(left, y+1, cut(single(title), titleEnd-left-1), t.text, t.panel, true)
 	m.button(right-1, y+1, "×", t.muted, t.panel, "dismiss")
 	if p.input() {
 		q := strings.ReplaceAll(clean(p.query), "\n", " ")
@@ -131,7 +135,7 @@ func (m *Model) drawPopup() {
 		}
 		s.put(left, y+2, cut("› "+q+"▏", w-4), t.amber, t.panel, false)
 	}
-	if p.kind == "folder" {
+	if p.kind == "folder" || p.kind == "color" {
 		return
 	}
 	if len(options) == 0 {
