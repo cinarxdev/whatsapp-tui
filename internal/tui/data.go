@@ -110,13 +110,16 @@ func (m *Model) event(e wacli.SyncEvent) {
 		m.unchanged = true
 		if !m.debounce {
 			m.debounce = true
-			m.after(150*time.Millisecond, func(m *Model) {
+			m.after(m.refreshDelay(), func(m *Model) {
 				m.debounce = false
 				m.unchanged = true
 				m.refresh()
 			})
 		}
+	case wacli.EventBacklog:
+		m.backlog(e)
 	case wacli.EventOffline:
+		m.catchup = catchup{}
 		m.notify(i18n.T("ui.offline"), true)
 	case wacli.EventConnected:
 		m.refresh()
@@ -211,6 +214,8 @@ func (m *Model) loadChats() {
 				return
 			}
 			initial := !m.chatsLoaded
+			quiet := m.catchup.quiet()
+			m.catchup.settling = false
 			m.chatsLoaded = true
 			if slices.Equal(m.chats, chats) {
 				m.unchanged = true
@@ -233,7 +238,7 @@ func (m *Model) loadChats() {
 					m.startEffect("preview", c.JID, 300)
 				}
 				fresh := unread(c) && (!unread(prev) || c.UnreadCount > prev.UnreadCount || c.LastTS.After(prev.LastTS))
-				if fresh && !initial && !c.Muted && !c.LastFromMe && (c.LastTS.After(prev.LastTS) || c.UnreadCount > prev.UnreadCount) {
+				if fresh && !initial && !quiet && !c.Muted && !c.LastFromMe && (c.LastTS.After(prev.LastTS) || c.UnreadCount > prev.UnreadCount) {
 					ring = true
 					m.notifyChat(c)
 				}

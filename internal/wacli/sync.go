@@ -29,7 +29,9 @@ func (c *Client) StartSync(ctx context.Context) (<-chan SyncEvent, error) {
 			if loggedOut || ctx.Err() != nil {
 				return
 			}
-			if !strings.Contains(strings.ToLower(reason), "lock") {
+			if strings.Contains(strings.ToLower(reason), "lock") {
+				wait = time.Second
+			} else {
 				send(SyncEvent{Type: EventOffline, Text: reason})
 			}
 			if time.Since(began) > time.Minute {
@@ -116,6 +118,14 @@ func parseEvent(line string, s *store) (SyncEvent, bool) {
 		return SyncEvent{Type: EventOffline}, true
 	case "logged_out":
 		return SyncEvent{Type: EventLoggedOut}, true
+	case "offline_sync_preview":
+		return SyncEvent{Type: EventBacklog, Active: true, Total: intOf(m, "messages")}, true
+	case "offline_sync_completed":
+		return SyncEvent{Type: EventBacklog}, true
+	case "progress":
+		if n := intOf(m, "messages_synced"); n > 0 {
+			return SyncEvent{Type: EventBacklog, Active: true, Done: n}, true
+		}
 	}
 	return SyncEvent{}, false
 }

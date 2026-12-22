@@ -233,6 +233,9 @@ func (m *Model) noticeColor(bg string) string {
 	if m.backfilling {
 		return blend(bg, fg, m.progress("status", ""))
 	}
+	if m.toast == "" {
+		return m.t.muted
+	}
 	return blend(bg, fg, m.progress("toastIn", "")*m.progress("toastOut", ""))
 }
 func (m *Model) panelTransition(previous panel) {

@@ -120,3 +120,8 @@ Sağdan ya da ortada sade bir panel; her satır ad, kısa açıklama, açık/kap
 - `func New(b wacli.Backend, s settings.Settings) *Model` (`tea.Model`), `func (m *Model) Cleanup()` ses, video, kayıt ve senkronu kapatır.
 - Yorum az ve nedeni anlatır. Ölü kod, kullanılmayan alan yok.
 - Testler `internal/tui/*_test.go`, `internal/demo` ile. En az: tıklanan satırdaki mesaj seçiliyor (her görünen mesajın her satırı için), okla gezerken kenara kadar YOffset değişmiyor, önizleme MarkRead çağırmıyor, açma çağırıyor, ayar kapalıyken receipts=false, yenileme seçimi koruyor, 60x18 / 80x24 / 120x36 / 200x60'ta her kare tam boyutta, ANSI enjeksiyonu temizleniyor, sesin tıklayınca baloncukta çalma durumuna geçmesi, ek gönderme Enter'a kadar SendFile çağırmıyor.
+
+## Kaçan mesajlar ve arka plan senkronu
+- WhatsApp sunucusu bekleyen mesajları tek tek verir. 20 veya daha fazla mesaj varsa ipucu satırında "Kaçan mesajlar alınıyor 500 / 1865 · ~3 dk" görünür; bildirimler ("toast") önceliklidir.
+- Bu sırada ekran 1,5 saniyede bir yenilenir, masaüstü bildirimi gönderilmez; bitince tek satır özet çıkar.
+- F2 → Arka plan senkronu (varsayılan kapalı, yalnız Windows): zamanlanmış görev 15 dakikada bir penceresiz `watui --sync` çalıştırır. Çevrimiçi göstermez, görüldü göndermez. watui açıksa hiçbir şey yapmaz.

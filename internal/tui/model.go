@@ -64,6 +64,8 @@ type Model struct {
 	commands           []tea.Cmd
 	chatsFlight        flight
 	debounce           bool
+	catchup            catchup
+	background         func(bool) error
 	reading            map[string]bool
 	presence           map[string]status
 	info               map[string]wacli.ChatInfo
@@ -191,6 +193,9 @@ func (m *Model) notice() string {
 	}
 	if !m.isActive() {
 		return ""
+	}
+	if m.toast == "" {
+		return m.catchupLine()
 	}
 	return m.toast
 }

@@ -248,6 +248,7 @@ const (
 	EventConnected = "connected"
 	EventOffline   = "offline"
 	EventLoggedOut = "logged_out"
+	EventBacklog   = "backlog"
 )
 
 type SyncEvent struct {
@@ -258,4 +259,6 @@ type SyncEvent struct {
 	Recording bool
 	LastSeen  time.Time
 	Text      string
+	Done      int
+	Total     int
 }

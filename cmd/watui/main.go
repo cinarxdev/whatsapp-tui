@@ -12,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/cinarxdev/whatsapp-tui/internal/background"
 	"github.com/cinarxdev/whatsapp-tui/internal/console"
 	"github.com/cinarxdev/whatsapp-tui/internal/demo"
 	"github.com/cinarxdev/whatsapp-tui/internal/i18n"
@@ -53,6 +54,7 @@ func main() {
 	lang := flag.String("lang", "", i18n.T("main.flag_lang"))
 	showVersion := flag.Bool("version", false, i18n.T("main.flag_version"))
 	selfUpdate := flag.Bool("update", false, i18n.T("main.flag_update"))
+	syncOnce := flag.Bool("sync", false, i18n.T("main.flag_sync"))
 	flag.StringVar(&o.Account, "account", "", i18n.T("main.flag_account"))
 	flag.StringVar(&o.Store, "store", "", i18n.T("main.flag_store"))
 	flag.StringVar(&o.Binary, "wacli", "", i18n.T("main.flag_wacli"))
@@ -69,6 +71,13 @@ func main() {
 	if *selfUpdate {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		err = runUpdate(ctx, os.Stdout, buildVersion(), *demoMode, update.Latest, update.Install)
+		stop()
+	} else if *syncOnce {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		var client *wacli.Client
+		if client, err = wacli.NewClient(o); err == nil {
+			err = runSync(ctx, os.Stdout, *demoMode, client.SyncOnce)
+		}
 		stop()
 	} else {
 		err = run(conf, o, *demoMode)
@@ -95,6 +104,15 @@ func run(conf settings.Settings, o wacli.Options, demoMode bool) error {
 	}
 	model := tui.New(backend, conf)
 	model.SetVersion(buildVersion(), demoMode)
+	if !demoMode && background.Supported() {
+		task := background.Task{Args: backgroundArgs(o)}
+		model.SetBackground(func(on bool) error {
+			if on {
+				return task.Enable()
+			}
+			return task.Disable()
+		})
+	}
 	defer model.Cleanup()
 	out := console.NewOutput(os.Stdout)
 	model.SetPictureSink(out.Frame)

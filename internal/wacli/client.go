@@ -93,6 +93,20 @@ type envelope struct {
 }
 
 func (c *Client) run(ctx context.Context, args ...string) (json.RawMessage, error) {
+	for {
+		data, err := c.runOnce(ctx, args...)
+		if err == nil || args[0] != "send" || !locked(err.Error()) {
+			return data, err
+		}
+		select {
+		case <-ctx.Done():
+			return data, err
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c *Client) runOnce(ctx context.Context, args ...string) (json.RawMessage, error) {
 	cmd := c.command(ctx, append([]string{"--json"}, args...)...)
 	proc.Hide(cmd)
 	var stdout, stderr bytes.Buffer

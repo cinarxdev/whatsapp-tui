@@ -39,6 +39,7 @@ type Settings struct {
 	Bell               bool        `json:"bell"`
 	ShowHints          bool        `json:"show_hints"`
 	CheckUpdates       bool        `json:"check_updates"`
+	BackgroundSync     bool        `json:"background_sync"`
 	Theme              string      `json:"theme"`
 	TickSentColor      string      `json:"tick_sent_color,omitempty"`
 	TickDeliveredColor string      `json:"tick_delivered_color,omitempty"`

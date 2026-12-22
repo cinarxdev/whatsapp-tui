@@ -56,6 +56,7 @@ This is a personal project. It is not made by, affiliated with or endorsed by Wh
 - Desktop notifications for new messages while the terminal is in the background
 - Eight themes: dark, black, light, Dracula, Catppuccin, Tokyo Night, Nord and Gruvbox (`F2` → Theme). Four animation levels: Off, Low, Medium and High (`F2` → Animations)
 - `Ctrl+K` finds any chat or command
+- Background sync (off by default) keeps messages up to date while watui is closed
 
 <table>
   <tr>
@@ -129,7 +130,17 @@ Your login stays on your computer, in wacli's folder (`~/.wacli`). To unlink, re
 
 Want to look around first? `watui --demo` opens made-up chats and never connects to WhatsApp.
 
-Options: `--lang en|tr`, `--account NAME` and `--store DIR` (passed to wacli), `--wacli PATH`, `--version`.
+Options: `--lang en|tr`, `--account NAME` and `--store DIR` (passed to wacli), `--wacli PATH`, `--sync`, `--version`.
+
+### After a long break
+
+WhatsApp hands over missed messages one by one, so a week of them can take minutes. To avoid the wait on Windows, turn on **F2 → Background sync**: a scheduled task fetches messages every 15 minutes without opening a window. It does not show you as online and sends no read receipts. Turning the setting off removes the task; turn it off before you uninstall watui.
+
+On macOS and Linux, run `watui --sync` from cron or a timer:
+
+```bash
+*/15 * * * * ~/.local/bin/watui --sync
+```
 
 ## Keys
 
